@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>CHAPPY TO DO LIST</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="authView" class="auth-shell">
+    <section class="auth-intro">
+      <div class="brand"><span class="brand-mark">✓</span> CHAPPY</div>
+      <div>
+        <p class="eyebrow">YOUR SHARED PRODUCTIVITY SPACE</p>
+        <h1>Plan together.<br><span>Achieve together.</span></h1>
+        <p class="intro-copy">Bring your tasks, people and ideas together in one friendly workspace. Make progress visible and keep everyone in sync.</p>
+        <div class="feature-pills"><span>✦ Shared tasks</span><span>◉ Live community chat</span><span>⌁ Event reminders</span></div>
+      </div>
+      <p class="founder">Founded &amp; developed by <strong>Tarun Banerjee</strong></p>
+    </section>
+    <section class="auth-card">
+      <div class="auth-tabs"><button class="tab active" data-auth-tab="login">Log in</button><button class="tab" data-auth-tab="register">Create account</button></div>
+      <form id="loginForm" class="auth-form">
+        <h2>Welcome back</h2><p class="muted">Log in to your CHAPPY workspace.</p>
+        <label>Email address<input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+        <label>Password<input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required></label>
+        <button class="primary full" type="submit">Log in <span>→</span></button>
+        <button class="text-button" id="forgotBtn" type="button">Forgot password?</button>
+      </form>
+      <form id="registerForm" class="auth-form hidden">
+        <h2>Create your account</h2><p class="muted">Join the CHAPPY community.</p>
+        <label>Full name<input id="regName" autocomplete="name" placeholder="Your full name" required maxlength="60"></label>
+        <label>CHAPPY ID<input id="regChappyId" placeholder="e.g. TARUN01" required minlength="3" maxlength="24"></label>
+        <label>Email address<input id="regEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+        <div class="two-fields"><label>Create password<input id="regPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></label><label>Confirm password<input id="regConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Repeat password" required></label></div>
+        <button class="primary full" type="submit">Create account <span>→</span></button>
+        <p class="tiny muted">By joining, you agree to use the shared workspace respectfully.</p>
+      </form>
+      <p id="authMessage" class="message" role="status"></p>
+    </section>
+  </main>
+
+  <main id="appView" class="app hidden">
+    <aside class="sidebar">
+      <a class="brand side-brand" href="#"><span class="brand-mark">✓</span> CHAPPY</a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav><a class="nav-item selected" href="#dashboard">▦ <span>Dashboard</span></a><a class="nav-item" href="#tasks">☷ <span>All tasks</span></a><a class="nav-item" href="#community">◉ <span>Community chat</span></a></nav>
+      <div class="sidebar-bottom"><div class="profile-mini"><div class="avatar" id="sideAvatar">C</div><div><strong id="sideName">Member</strong><small id="sideId">CHAPPY member</small></div></div><button id="logoutBtn" class="outline full">Log out</button></div>
+    </aside>
+
+    <section class="main-area">
+      <header class="topbar"><div><p class="eyebrow">SHARED COMMUNITY WORKSPACE</p><h2 id="welcomeTitle">Good day 👋</h2></div><div class="top-actions"><div class="live-clock"><span class="live-dot"></span><strong id="liveTime">--:--:--</strong><small id="liveDate">Loading date</small></div><button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">☾</button><button class="avatar top-avatar" id="topAvatar">C</button></div></header>
+
+      <section class="stats-grid" id="dashboard">
+        <article class="stat-card"><span class="stat-icon blue">☷</span><p>Total tasks</p><strong id="totalCount">0</strong><small>In the shared workspace</small></article>
+        <article class="stat-card"><span class="stat-icon amber">◷</span><p>In progress</p><strong id="progressCount">0</strong><small>Currently being worked on</small></article>
+        <article class="stat-card"><span class="stat-icon green">✓</span><p>Completed</p><strong id="doneCount">0</strong><small>Great work, everyone</small></article>
+        <article class="stat-card"><span class="stat-icon rose">!</span><p>Overdue</p><strong id="overdueCount">0</strong><small>Need attention</small></article>
+      </section>
+
+      <section class="panel tasks-panel" id="tasks">
+        <div class="section-heading"><div><p class="eyebrow">MAKE IT HAPPEN</p><h2>Shared to-do list</h2><p class="muted">Everyone in CHAPPY can see and manage these tasks.</p></div><button class="primary" id="addTaskBtn">＋ Add task</button></div>
+        <div class="task-toolbar"><input id="taskSearch" type="search" placeholder="⌕  Search tasks..."><select id="statusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option>Pending</option><option>In progress</option><option>Completed</option></select><select id="priorityFilter" aria-label="Filter by priority"><option value="all">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select></div>
+        <div id="taskList" class="task-list"><div class="empty-state">Your shared tasks will appear here.</div></div>
+      </section>
+
+      <section class="panel chat-panel" id="community">
+        <div class="section-heading"><div><p class="eyebrow">SAY HELLO</p><h2>Community chat <span class="online-label"><i></i> LIVE</span></h2><p class="muted">A public conversation for all verified CHAPPY members.</p></div></div>
+        <div id="chatMessages" class="chat-messages"><div class="empty-state">Messages will appear here.</div></div>
+        <form id="chatForm" class="chat-compose"><input id="chatInput" maxlength="1000" placeholder="Write a message to everyone..." required><button class="primary" type="submit">Send ↗</button></form>
+      </section>
+      <footer>CHAPPY TO DO LIST <span>·</span> Founded &amp; developed by Tarun Banerjee</footer>
+    </section>
+  </main>
+
+  <div class="modal-backdrop hidden" id="taskModal"><section class="modal"><button class="modal-close" data-close="taskModal">×</button><p class="eyebrow">SHARED TASK</p><h2 id="taskModalTitle">Add a task</h2><form id="taskForm"><input id="taskId" type="hidden"><label>Task title<input id="taskTitle" maxlength="120" placeholder="What needs to get done?" required></label><label>Description<textarea id="taskDescription" rows="3" maxlength="1000" placeholder="Add useful details..."></textarea></label><div class="two-fields"><label>Due date<input id="taskDue" type="datetime-local"></label><label>Priority<select id="taskPriority"><option>Medium</option><option>High</option><option>Low</option></select></label></div><label>Status<select id="taskStatus"><option>Pending</option><option>In progress</option><option>Completed</option></select></label><button class="primary full" type="submit">Save task</button></form></section></div>
+
+  <div class="modal-backdrop hidden" id="eventModal"><section class="modal event-modal"><button class="modal-close" data-close="eventModal">×</button><div class="event-symbol">◷</div><p class="eyebrow">UPCOMING REMINDERS</p><h2>Keep what matters in sight</h2><p class="muted">Here are the tasks due soon or already overdue.</p><div id="upcomingList" class="upcoming-list"></div><button class="primary full" data-close="eventModal">Got it</button></section></div>
+
+  <div class="modal-backdrop hidden" id="settingsModal"><section class="modal"><button class="modal-close" data-close="settingsModal">×</button><p class="eyebrow">YOUR ACCOUNT</p><h2>Settings</h2><div class="settings-row"><div><strong>Appearance</strong><p class="muted">Switch between light and dark themes.</p></div><button id="settingsThemeBtn" class="outline">Toggle theme</button></div><div class="settings-row"><div><strong>Account</strong><p class="muted">Permanently delete your CHAPPY login.</p></div><button id="deleteAccountBtn" class="danger">Delete account</button></div><p class="tiny muted">Account deletion may require you to sign in again for security. Shared tasks and chat messages are retained as community history.</p></section></div>
+  <button id="settingsFab" class="settings-fab" title="Settings" aria-label="Settings">⚙</button>
+  <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
