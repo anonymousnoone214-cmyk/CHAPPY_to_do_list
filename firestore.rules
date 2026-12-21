@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function isMember(chatId) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+    }
+
+    match /users/{userId} {
+      // A newly registered user may create their profile before email verification.
+      allow create: if request.auth != null && request.auth.uid == userId;
+      // Verified CHAPPY users can view profile photos, names and descriptions.
+      allow read: if signedIn();
+      // Only the profile owner can change or delete their profile document.
+      allow update, delete: if signedIn() && request.auth.uid == userId;
+      match /tasks/{taskId} {
+        allow read, write: if signedIn() && request.auth.uid == userId;
+      }
+    }
+
+    match /chats/{chatId} {
+      allow create: if signedIn() && request.auth.uid in request.resource.data.members;
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow update: if signedIn() && request.auth.uid in resource.data.members;
+      allow delete: if false;
+      match /messages/{messageId} {
+        allow read: if isMember(chatId);
+        allow create: if isMember(chatId) && request.resource.data.uid == request.auth.uid;
+        allow update, delete: if isMember(chatId) && resource.data.uid == request.auth.uid;
+      }
+      match /liveLocations/{userId} {
+        allow read: if isMember(chatId);
+        allow create, update: if isMember(chatId) && request.auth.uid == userId && request.resource.data.uid == request.auth.uid;
+        allow delete: if isMember(chatId) && request.auth.uid == userId;
+      }
+    }
+  }
+}
