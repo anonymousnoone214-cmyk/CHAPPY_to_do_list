@@ -1,0 +1,2758 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHAPPY — Tasks & Finance</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- jsPDF & AutoTable for PDF Exports -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+    html.dark body {
+      background: radial-gradient(circle at top left, rgba(16, 185, 129, 0.12), transparent 45%),
+                  radial-gradient(circle at bottom right, rgba(99, 102, 241, 0.1), transparent 45%),
+                  #06090f;
+      background-attachment: fixed;
+      color: #f1f5f9;
+    }
+    .bento-card {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.08);
+      backdrop-filter: blur(18px);
+    }
+    html.dark .bento-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.6);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Sliding mobile bottom dock indicator */
+    .sliding-pill-indicator {
+      transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    /* Finance privacy blur */
+    .finance-blur {
+      filter: blur(7px);
+      user-select: none;
+      transition: filter 0.2s ease;
+    }
+
+    /* Top-to-bottom sliding notification shade */
+    #notification-shade {
+      transform: translate(-50%, -110%);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #notification-shade.open {
+      transform: translate(-50%, 0);
+    }
+
+    /* Sheet & toast animations */
+    @keyframes sheetIn {
+      from { opacity: 0; transform: translateY(18px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .sheet-animate { animation: sheetIn 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-16px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes toastOut {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(-12px) scale(0.96); }
+    }
+    .toast-enter { animation: toastIn 0.24s ease forwards; }
+    .toast-exit { animation: toastOut 0.24s ease forwards; }
+
+    @keyframes progressShrink {
+      from { width: 100%; }
+      to { width: 0%; }
+    }
+    .toast-progress-bar {
+      animation: progressShrink 3.6s linear forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased overflow-x-hidden">
+
+  <!-- Toast / Dynamic Island Container -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-1.5rem)] max-w-md flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Notification Shade Backdrop & Top-to-Bottom Panel -->
+  <div id="notification-shade-backdrop" class="hidden fixed inset-0 z-[105] bg-slate-950/60 backdrop-blur-sm"></div>
+  <aside id="notification-shade" aria-label="Notification Center"
+    class="fixed top-0 left-1/2 z-[110] w-[calc(100%-1rem)] max-w-lg bg-slate-900/95 text-white border border-white/15 border-t-0 rounded-b-[28px] shadow-2xl shadow-black/70 overflow-hidden backdrop-blur-2xl">
+    <div class="px-5 pt-4 pb-3 border-b border-white/10 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <span class="text-lg">🔔</span>
+        <div>
+          <h3 class="text-sm font-black tracking-tight flex items-center gap-2">
+            Notification Center
+            <span id="shade-count-badge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-[10px] font-black">0</span>
+          </h3>
+          <p class="text-[10px] text-slate-400">Reminders re-alert every 15 mins • Shared tasks stay until dismissed</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="shade-clear-all-btn" type="button" class="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold transition">Clear All</button>
+        <button id="shade-close-btn" type="button" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-black transition">✕</button>
+      </div>
+    </div>
+    <div id="notification-shade-list" class="p-4 space-y-2.5 max-h-[60vh] overflow-y-auto">
+      <p class="text-center text-xs text-slate-400 py-10">You're all caught up.</p>
+    </div>
+    <button id="shade-handle-close" type="button" class="w-full py-2.5 flex items-center justify-center bg-white/[0.03] hover:bg-white/[0.07] transition">
+      <span class="w-12 h-1.5 rounded-full bg-white/25"></span>
+    </button>
+  </aside>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="hidden fixed inset-0 z-[130] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl px-7 py-5 shadow-2xl flex items-center gap-4">
+      <div class="w-7 h-7 rounded-full border-4 border-emerald-500/25 border-t-emerald-500 animate-spin"></div>
+      <p id="loading-text" class="text-sm font-bold">Please wait...</p>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       1. LOGIN / SIGN UP / FORGOT PASSWORD SCREEN
+       ========================================================= -->
+  <section id="auth-screen" class="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 lg:px-10 lg:py-8 relative overflow-hidden"
+    style="background: radial-gradient(circle at 82% 45%, rgba(16, 185, 129, 0.22), transparent 38%), radial-gradient(circle at 12% 20%, rgba(16, 185, 129, 0.08), transparent 40%), linear-gradient(135deg, #07111e 0%, #061816 55%, #06090f 100%);">
+    <!-- Subtle Top Right Theme Toggle -->
+    <div class="fixed top-4 right-4 z-40">
+      <button type="button" class="theme-toggle-btn min-h-[38px] px-3 py-1.5 rounded-2xl bg-slate-900/70 border border-white/10 text-slate-200 text-xs font-bold flex items-center gap-1.5 backdrop-blur-xl hover:border-emerald-500/40 transition">
+        <span class="theme-icon">☀️</span>
+        <span class="theme-label">Light</span>
+      </button>
+    </div>
+
+    <div class="w-full max-w-[1440px] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 xl:gap-24 items-center relative z-10">
+      <!-- LEFT COLUMN: Showcase Panel -->
+      <div class="lg:col-span-7 xl:col-span-8 space-y-6">
+        <!-- Top Brand Badge Row -->
+        <div class="flex flex-wrap items-center gap-3.5">
+          <div class="px-5 py-2.5 rounded-2xl bg-slate-950/80 border border-slate-700/80 shadow-lg inline-flex items-center">
+            <span class="text-3xl sm:text-4xl font-black tracking-tight text-white leading-none">CH<span class="text-emerald-400">A</span>PPY</span>
+          </div>
+          <span class="px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/35 text-emerald-400 text-[11px] font-extrabold tracking-[0.14em] uppercase">
+            TASKS &amp; FINANCE
+          </span>
+        </div>
+
+        <!-- Hero Headline & Subtitle -->
+        <div class="space-y-3.5 max-w-3xl">
+          <h1 class="text-3xl sm:text-4xl xl:text-[44px] font-black text-white leading-[1.12] tracking-tight">
+            Personal Tasks, Milestones &amp; Private Finance — <span class="text-emerald-400">All in One Place.</span>
+          </h1>
+          <p class="text-sm sm:text-base text-slate-300/90 leading-relaxed max-w-2xl">
+            Plan daily priorities, track 6-month and 1-year milestones, manage private loans, EMIs &amp; savings, analyze your workload with personal pivot charts, and share tasks with live completion sync.
+          </p>
+        </div>
+
+        <!-- 2-Column Grid of All 10 Feature Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <!-- 1. Upcoming Milestones -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-emerald-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Upcoming Milestones (6M &amp; 1Y)</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Weekly check-ins for 6-month and 1-year goals with one-tap Move to Task scheduling.</p>
+          </div>
+
+          <!-- 2. Personal Pivot Charts -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-indigo-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/25 text-indigo-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Personal Pivot Charts</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Priority × status pivot tables and visual progress bars for your personal workload.</p>
+          </div>
+
+          <!-- 3. Code & WhatsApp Sharing -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-sky-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-500/25 text-sky-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Code &amp; WhatsApp Sharing</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Share via Chappy Code, ID, email, WhatsApp, or branded cards with live completion sync.</p>
+          </div>
+
+          <!-- 4. Smart Alerts & CHAPPY Bot -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-amber-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Smart Alerts &amp; CHAPPY Bot</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Color-coded reminder calendars, deadline alerts, and an always-ready CHAPPY Bot.</p>
+          </div>
+
+          <!-- 5. Real-Time Shared Task Board -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-teal-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-teal-500/15 border border-teal-500/25 text-teal-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Real-Time Shared Task Board</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Shared tasks sync completions, edits, and deletes live across linked CHAPPY users.</p>
+          </div>
+
+          <!-- 6. Verified & Secure Workspace -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-emerald-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Verified &amp; Secure Workspace</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Email-verified accounts powered by Firebase Auth &amp; Cloud Firestore.</p>
+          </div>
+
+          <!-- 7. Synced Across Mobile & Desktop -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-cyan-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/25 text-cyan-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Synced Across Mobile &amp; Desktop</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Optimized touch cards for mobile and spacious horizontal tables for Windows.</p>
+          </div>
+
+          <!-- 8. High / Low Priority Focus -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-rose-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v1.5M3 21v-6m0 0l2.77-.693a9 9 0 016.208.682l.108.054a9 9 0 006.086.71l3.114-.732a48.524 48.524 0 01-.005-10.499l-3.11.732a9 9 0 01-6.085-.711l-.108-.054a9 9 0 00-6.208-.682L3 4.5M3 15V4.5"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">High / Low Priority Focus</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Categorize tasks by urgency, filter by status, and highlight calendar dates.</p>
+          </div>
+
+          <!-- 9. Loans & Monthly EMIs Tracker -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-amber-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Loans &amp; Monthly EMIs Tracker</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Auto monthly deductions, remaining balance progress, mandatory closing notes &amp; PDF exports.</p>
+          </div>
+
+          <!-- 10. Savings & Investments Vault -->
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-slate-700/70 hover:border-emerald-500/40 backdrop-blur-xl transition">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </span>
+              <h3 class="text-sm font-bold text-white">Savings &amp; Investments Vault</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">Track Bank (FD, RD, PPF, Schemes) &amp; Cash savings with privacy blur and WhatsApp/PDF sharing.</p>
+          </div>
+        </div>
+        <div class="pt-2 space-y-1.5 max-w-2xl">
+          <button type="button" data-open-about="true" class="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white transition group cursor-pointer">
+            <span class="font-semibold group-hover:underline">About</span>
+            <span class="px-2 py-0.5 rounded-lg bg-slate-950/80 border border-slate-700/80 group-hover:border-emerald-500/50 text-xs font-black tracking-tight text-white transition">CH<span class="text-emerald-400">A</span>PPY</span>
+            <span class="text-emerald-400 text-[11px] font-bold">→</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: Glowing Dark Glassmorphic Auth Card -->
+      <div class="lg:col-span-5 xl:col-span-4 flex flex-col justify-center">
+        <div class="w-full max-w-md mx-auto rounded-3xl bg-slate-900/75 border border-emerald-500/25 p-6 sm:p-8 backdrop-blur-2xl shadow-[0_0_55px_-12px_rgba(16,185,129,0.28)]">
+          <!-- Hidden compatibility tab triggers (switched via card links) -->
+          <div class="hidden">
+            <button id="tab-login" type="button">Sign In</button>
+            <button id="tab-signup" type="button">Create Account</button>
+          </div>
+
+          <!-- Top Center Icon Badge -->
+          <div class="flex flex-col items-center text-center mb-6">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 flex items-center justify-center shadow-[0_0_24px_rgba(16,185,129,0.3)] mb-4">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/>
+              </svg>
+            </div>
+            <h2 class="text-2xl font-black text-white tracking-tight">Welcome back to CHAPPY</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">Sign in with your verified account to access your workspace</p>
+          </div>
+
+          <!-- Login Form -->
+          <form id="login-form" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1.5">Email Address</label>
+              <div class="relative">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75"/>
+                </svg>
+                <input id="login-email" type="email" required placeholder="you@example.com"
+                  class="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-xs font-semibold text-slate-300">Password</label>
+                <button type="button" id="show-forgot-btn" class="text-xs font-semibold text-emerald-400 hover:underline">Forgot password?</button>
+              </div>
+              <div class="relative">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/>
+                </svg>
+                <input id="login-password" type="password" required placeholder="••••••••"
+                  class="w-full min-h-[44px] pl-10 pr-11 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+                <button type="button" data-toggle-pw="login-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-200">👁️</button>
+              </div>
+            </div>
+
+            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="login-remember" type="checkbox" class="w-4 h-4 rounded accent-emerald-500 bg-slate-800 border-slate-600" />
+              <span>Remember me</span>
+            </label>
+
+            <button type="submit" class="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/25 transition active:scale-[0.98]">
+              Sign In to Workspace →
+            </button>
+
+            <p class="text-center text-xs text-slate-400 pt-1">
+              Don't have an account?
+              <button type="button" id="link-to-signup" class="font-bold text-emerald-400 hover:underline">Create a free account</button>
+            </p>
+          </form>
+
+          <!-- Sign Up Form -->
+          <form id="signup-form" class="hidden space-y-3">
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Full Name</label>
+              <input id="signup-name" type="text" required placeholder="e.g., Tarun Banerjee"
+                class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Chappy ID</label>
+              <input id="signup-chappy-id" type="text" required placeholder="e.g., tarun_b"
+                class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Email Address</label>
+              <input id="signup-email" type="email" required placeholder="you@example.com"
+                class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Password</label>
+                <input id="signup-password" type="password" required minlength="6" placeholder="Min 6 chars"
+                  class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Confirm</label>
+                <input id="signup-confirm-password" type="password" required minlength="6" placeholder="Re-enter"
+                  class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+
+            <button type="submit" class="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/25 transition active:scale-[0.98] mt-1">
+              Create Account &amp; Verify Email
+            </button>
+
+            <p class="text-center text-xs text-slate-400 pt-1">
+              Already registered?
+              <button type="button" id="link-to-login" class="font-bold text-emerald-400 hover:underline">Sign in here</button>
+            </p>
+          </form>
+
+          <!-- Forgot Password Form -->
+          <form id="forgot-form" class="hidden space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1.5">Email Address</label>
+              <input id="forgot-email" type="email" required placeholder="you@example.com"
+                class="w-full min-h-[44px] px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+
+            <button type="submit" class="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/25 transition active:scale-[0.98]">
+              Send Reset Link
+            </button>
+
+            <button type="button" id="back-to-login-btn" class="w-full min-h-[42px] py-2 rounded-xl border border-slate-700 text-slate-200 text-sm font-semibold hover:bg-slate-800 transition">
+              ← Back to Sign In
+            </button>
+          </form>
+
+          <!-- Card Footer -->
+          <div class="mt-6 pt-4 border-t border-slate-800/90 text-center space-y-1.5">
+            <p class="text-[11px] font-semibold text-slate-400">🔒 Secure 256-bit Encryption • Firebase Verified</p>
+            <p class="text-[11px] text-slate-500">
+              By continuing, you agree to our
+              <button type="button" data-open-terms="true" class="font-bold text-emerald-400 hover:underline">Terms and policies</button>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       2. MAIN DASHBOARD (Desktop Sidebar Rail + Mobile App Shell)
+       ========================================================= -->
+  <div id="dashboard-screen" class="hidden min-h-screen">
+    <!-- Desktop Fixed Left Command Sidebar -->
+    <aside class="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col justify-between bg-slate-900/95 text-white border-r border-white/10 p-5 z-40">
+      <div>
+        <div class="flex items-center gap-3 mb-8 px-1">
+          <div class="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shadow-md shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-2xl font-black tracking-tight leading-none text-white">CH<span class="text-emerald-400">A</span>PPY</h1>
+            <p class="text-[9px] font-bold tracking-[0.18em] text-emerald-400/90 uppercase mt-1">TASKS &amp; FINANCE</p>
+          </div>
+        </div>
+
+        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-500 px-3 mb-2">Workspace</p>
+        <nav aria-label="Primary App Navigation" class="space-y-1">
+          <button type="button" data-app-nav="tasks" class="desktop-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-bold transition bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
+            <span>✅</span> <span>Tasks</span>
+          </button>
+          <button type="button" data-app-nav="milestones" class="desktop-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-bold transition text-slate-300 hover:bg-white/5 hover:text-white">
+            <span>🎯</span> <span>Milestones</span>
+          </button>
+          <button type="button" data-app-nav="finance" class="desktop-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-bold transition text-slate-300 hover:bg-white/5 hover:text-white">
+            <span>💰</span> <span>Private Finance</span>
+          </button>
+          <button type="button" data-app-nav="calendar" class="desktop-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-bold transition text-slate-300 hover:bg-white/5 hover:text-white">
+            <span>📅</span> <span>Calendar</span>
+          </button>
+          <button type="button" data-app-nav="pivot" class="desktop-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-bold transition text-slate-300 hover:bg-white/5 hover:text-white">
+            <span>📊</span> <span>Pivot Analytics</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Sidebar Bottom Profile & Actions -->
+      <div class="space-y-3 pt-4 border-t border-white/10">
+        <div class="px-3 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10">
+          <p id="sidebar-user-name" class="text-sm font-bold text-white truncate">Tarun Banerjee</p>
+          <p id="sidebar-chappy-id" class="text-xs font-semibold text-emerald-400">#9049</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-open-settings="true" class="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition flex items-center justify-center gap-1.5">
+            <span>⚙️</span> Settings
+          </button>
+          <button type="button" data-do-logout="true" class="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-bold text-rose-400 transition flex items-center justify-center gap-1.5">
+            <span>↩</span> Logout
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 flex flex-col min-h-screen lg:pl-64">
+      <!-- Slim Sticky Top Bar -->
+      <header class="sticky top-0 z-30 bg-white/85 dark:bg-[#06090f]/80 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2">
+          <!-- Mobile Logo -->
+          <div class="flex lg:hidden items-center gap-2.5 shrink-0">
+            <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-lg font-black tracking-tight leading-none">CH<span class="text-emerald-500">A</span>PPY</h1>
+              <p class="text-[8px] font-bold tracking-[0.16em] text-emerald-500 uppercase mt-0.5">TASKS &amp; FINANCE</p>
+            </div>
+          </div>
+
+          <!-- Desktop Welcome -->
+          <div class="hidden lg:block">
+            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Welcome back, <span id="header-user-name" class="font-bold text-slate-900 dark:text-white">Tarun Banerjee</span>
+              <span id="header-chappy-id" class="text-emerald-600 dark:text-emerald-400 font-bold">#9049</span>
+            </p>
+          </div>
+
+          <!-- Live Clock + Notification Shade Trigger -->
+          <button id="shade-pull-strip" type="button" aria-label="Open Notification Center"
+            class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-[10px] sm:text-xs font-semibold tabular-nums hover:border-emerald-500/50 transition">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="live-clock" class="truncate max-w-[140px] sm:max-w-none">Loading...</span>
+            <span id="shade-strip-pill" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black leading-none">0</span>
+            <span class="text-xs">🔔</span>
+          </button>
+
+          <!-- Mobile Actions -->
+          <div class="flex lg:hidden items-center gap-1.5">
+            <button type="button" data-open-settings="true" title="Settings"
+              class="min-h-[36px] min-w-[36px] rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 flex items-center justify-center text-sm active:scale-95">⚙️</button>
+            <button type="button" data-do-logout="true"
+              class="min-h-[36px] px-2.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-[11px] font-bold active:scale-95">Logout</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Workspace Body -->
+      <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 lg:pb-10 space-y-5 sm:space-y-6">
+
+        <!-- TASKS & MILESTONES VIEW -->
+        <div id="tasks-page-view" class="space-y-5 sm:space-y-6">
+          <!-- Bento KPI Grid -->
+          <section class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+            <div class="bento-card rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Tasks</p>
+                <p id="stat-total" class="text-2xl sm:text-3xl font-black mt-1">0</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-lg shrink-0">📋</div>
+            </div>
+            <div class="bento-card rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] sm:text-[11px] font-bold text-rose-500 uppercase tracking-wider">High Priority</p>
+                <p id="stat-high" class="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 mt-1">0</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center text-lg shrink-0">🔥</div>
+            </div>
+            <div class="bento-card rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] sm:text-[11px] font-bold text-emerald-500 uppercase tracking-wider">Low Priority</p>
+                <p id="stat-low" class="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">0</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-lg shrink-0">🌿</div>
+            </div>
+            <div class="bento-card rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] sm:text-[11px] font-bold text-sky-500 uppercase tracking-wider">Completed</p>
+                <p id="stat-done" class="text-2xl sm:text-3xl font-black text-sky-600 dark:text-sky-400 mt-1">0</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center text-lg shrink-0">✅</div>
+            </div>
+          </section>
+
+          <!-- Private To-Do Card -->
+          <section id="todo-section" class="bento-card rounded-[28px] overflow-hidden">
+            <div class="p-4 sm:p-6 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg sm:text-xl font-black tracking-tight">My Private To-Do List</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Private to you — saved automatically to your device with live sharing previews.</p>
+              </div>
+              <button id="toggle-calendar-btn" type="button" class="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 border border-slate-200 dark:border-white/10 text-xs font-bold transition flex items-center gap-1.5">
+                <span>📅</span> Toggle Calendar
+              </button>
+            </div>
+
+            <!-- Interactive Reminder Calendar -->
+            <div id="reminder-calendar-panel" class="hidden p-4 sm:p-6 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200/80 dark:border-white/10">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2">
+                  <button id="cal-prev-btn" type="button" class="min-h-[34px] min-w-[34px] rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold hover:border-emerald-500 transition">←</button>
+                  <h3 id="cal-month-label" class="text-sm font-extrabold min-w-[130px] text-center">Month Year</h3>
+                  <button id="cal-next-btn" type="button" class="min-h-[34px] min-w-[34px] rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold hover:border-emerald-500 transition">→</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] font-bold">
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> High / EMI</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Low</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Done</span>
+                  <button id="cal-clear-date-btn" type="button" class="hidden px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">Clear</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-500 mb-2">
+                <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+              </div>
+              <div id="cal-days-grid" class="grid grid-cols-7 gap-1.5"></div>
+            </div>
+
+            <!-- Add New Task Form -->
+            <form id="add-todo-form" class="p-4 sm:p-6 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200/80 dark:border-white/10">
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div class="md:col-span-5">
+                  <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Task Title *</label>
+                  <input id="todo-title" type="text" required placeholder="What needs to be done?"
+                    class="w-full min-h-[42px] px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div class="md:col-span-4">
+                  <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Due Date &amp; Time</label>
+                  <input id="todo-due" type="datetime-local"
+                    class="w-full min-h-[42px] px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Priority</label>
+                  <select id="todo-priority"
+                    class="w-full min-h-[42px] px-3 py-2 rounded-2xl bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="High">🔴 High</option>
+                    <option value="Low" selected>🟢 Low</option>
+                  </select>
+                </div>
+                <div class="md:col-span-9">
+                  <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Details / Notes</label>
+                  <textarea id="todo-details" rows="1" placeholder="Add notes, links, or instructions..."
+                    class="w-full min-h-[42px] px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"></textarea>
+                </div>
+                <div class="md:col-span-3 flex items-end">
+                  <button type="submit" class="w-full min-h-[42px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition active:scale-[0.98] flex items-center justify-center gap-1.5">
+                    <span>＋</span> Add Task
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <!-- Filters & Search Toolbar -->
+            <div class="p-3.5 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+              <div id="filter-buttons" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5">
+                <button type="button" data-filter="all" class="filter-btn shrink-0 min-h-[34px] px-3.5 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-sm transition">All</button>
+                <button type="button" data-filter="high" class="filter-btn shrink-0 min-h-[34px] px-3.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">High</button>
+                <button type="button" data-filter="low" class="filter-btn shrink-0 min-h-[34px] px-3.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">Low</button>
+                <button type="button" data-filter="pending" class="filter-btn shrink-0 min-h-[34px] px-3.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">Pending</button>
+                <button type="button" data-filter="completed" class="filter-btn shrink-0 min-h-[34px] px-3.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">Completed</button>
+              </div>
+              <div class="relative w-full md:w-72">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
+                </svg>
+                <input id="todo-search" type="text" placeholder="Search tasks..."
+                  class="w-full min-h-[38px] pl-9 pr-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-emerald-500 text-sm focus:outline-none transition" />
+              </div>
+            </div>
+
+            <!-- Tasks List Container -->
+            <div id="todo-list" class="overflow-x-auto max-h-[580px] overflow-y-auto"></div>
+          </section>
+
+          <!-- Completed Tasks History Section -->
+          <section id="completed-history-section" class="bento-card rounded-[28px] overflow-hidden transition-all">
+            <div class="p-4 sm:p-6 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2">
+                  <span>🕘</span> Completed Tasks History
+                  <span id="history-count-badge" class="px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 text-xs font-black">0</span>
+                </h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Tasks you check off move here automatically with their completion timestamp.</p>
+              </div>
+              <button id="clear-history-btn" type="button" class="hidden min-h-[36px] px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-xs font-bold transition flex items-center gap-1.5">
+                <span>🗑️</span> Clear History
+              </button>
+            </div>
+            <div id="completed-history-list" class="overflow-x-auto max-h-[460px] overflow-y-auto"></div>
+          </section>
+        </div>
+
+        <!-- MILESTONES PAGE VIEW (Standalone Dedicated Page) -->
+        <div id="milestones-page-view" class="hidden space-y-5 sm:space-y-6">
+          <!-- Milestone Summary KPIs -->
+          <section class="grid grid-cols-3 gap-3 sm:gap-4">
+            <div class="bento-card rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Goals</p>
+                <p id="ms-stat-total" class="text-2xl sm:text-3xl font-black mt-1">0</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-lg shrink-0">🎯</div>
+            </div>
+            <div class="bento-card rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] sm:text-[11px] font-bold text-indigo-500 uppercase tracking-wider">6-Month Goals</p>
+                <p id="ms-stat-6m" class="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-1">0</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-lg shrink-0">⏳</div>
+            </div>
+            <div class="bento-card rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] sm:text-[11px] font-bold text-amber-500 uppercase tracking-wider">1-Year Goals</p>
+                <p id="ms-stat-1y" class="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 mt-1">0</p>
+              </div>
+              <div class="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center text-lg shrink-0">🏆</div>
+            </div>
+          </section>
+
+          <!-- Upcoming Milestones Card -->
+          <section id="milestones-section" class="bento-card rounded-[28px] overflow-hidden">
+            <div class="p-4 sm:p-6 border-b border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1.5">
+                <button id="ms-back-to-tasks-btn" type="button" class="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1 hover:border-emerald-500 transition">← Back to Tasks</button>
+                <h2 class="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2"><span>🎯</span> Upcoming Milestones</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Plan 6-Month and 1-Year goals, then move them into Tasks anytime.</p>
+              </div>
+              <div class="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 gap-1 w-fit">
+                <button id="ms-tab-all" type="button" class="ms-tab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm">All Goals</button>
+                <button id="ms-tab-6m" type="button" class="ms-tab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition text-slate-500 dark:text-slate-400">6-Month</button>
+                <button id="ms-tab-1y" type="button" class="ms-tab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition text-slate-500 dark:text-slate-400">1-Year</button>
+              </div>
+            </div>
+
+            <form id="add-milestone-form" class="p-4 sm:p-6 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200/80 dark:border-white/10">
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div class="md:col-span-5">
+                  <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Goal / Milestone Title *</label>
+                  <input id="ms-title" type="text" required placeholder="e.g., Launch side project, Save ₹2 Lakhs..."
+                    class="w-full min-h-[42px] px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div class="md:col-span-4">
+                  <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Horizon</label>
+                  <select id="ms-horizon"
+                    class="w-full min-h-[42px] px-3 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="6m">Short-Term (6-Month Goal)</option>
+                    <option value="1y">Mid-Term (1-Year Goal)</option>
+                  </select>
+                </div>
+                <div class="md:col-span-3 flex items-end">
+                  <button type="submit" class="w-full min-h-[42px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition active:scale-[0.98]">
+                    🎯 Save Milestone
+                  </button>
+                </div>
+                <div class="md:col-span-12">
+                  <textarea id="ms-details" rows="1" placeholder="Notes, target date, or key steps..."
+                    class="w-full min-h-[40px] px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"></textarea>
+                </div>
+              </div>
+            </form>
+
+            <div id="milestone-list" class="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-3 max-h-[560px] overflow-y-auto"></div>
+          </section>
+        </div>
+
+        <!-- PRIVATE FINANCE MODULE -->
+        <section id="finance-section" class="hidden bento-card rounded-[28px] overflow-hidden">
+          <div class="p-4 sm:p-6 border-b border-slate-200/80 dark:border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+              <button id="back-to-tasks-btn" type="button" class="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1 hover:border-emerald-500 transition">← Back to Tasks</button>
+              <h2 class="text-lg sm:text-xl font-black flex items-center gap-2 tracking-tight"><span>💰</span> Private Finance</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Loans, monthly EMIs, auto-debit history, and Bank/Cash savings.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="finance-blur-toggle" type="button" class="min-h-[36px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5">
+                <span id="finance-blur-icon">👁️</span> <span id="finance-blur-label">Hide ₹</span>
+              </button>
+              <div class="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 gap-1">
+                <button id="fin-tab-loans" type="button" class="fin-tab-btn min-h-[32px] px-3.5 rounded-lg text-xs font-bold transition bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm">Loans &amp; EMIs</button>
+                <button id="fin-tab-savings" type="button" class="fin-tab-btn min-h-[32px] px-3.5 rounded-lg text-xs font-bold transition text-slate-500 dark:text-slate-400">Savings</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Finance KPIs -->
+          <div class="p-4 sm:p-6 pb-0 grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold text-rose-500 uppercase tracking-wider">Monthly Deduction</p>
+              <p id="fin-kpi-monthly" class="fin-amt text-xl font-black text-rose-600 dark:text-rose-400 mt-1">₹0</p>
+            </div>
+            <div class="rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold text-amber-500 uppercase tracking-wider">Remaining Debt</p>
+              <p id="fin-kpi-debt" class="fin-amt text-xl font-black text-amber-600 dark:text-amber-400 mt-1">₹0</p>
+            </div>
+            <div class="rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold text-emerald-500 uppercase tracking-wider">Total Savings</p>
+              <p id="fin-kpi-savings" class="fin-amt text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">₹0</p>
+            </div>
+            <div class="rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold text-indigo-500 uppercase tracking-wider">Active / Closed</p>
+              <p id="fin-kpi-counts" class="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">0 / 0</p>
+            </div>
+          </div>
+
+          <!-- LOANS PANEL -->
+          <div id="fin-panel-loans" class="p-4 sm:p-6 space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 w-fit gap-1">
+                <button id="loan-subtab-active" type="button" class="loan-subtab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm">Active (<span id="loan-active-count">0</span>)</button>
+                <button id="loan-subtab-closed" type="button" class="loan-subtab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition text-slate-500 dark:text-slate-400">Closed (<span id="loan-closed-count">0</span>)</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="export-loans-pdf-btn" type="button" class="min-h-[34px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">📄 Loans PDF</button>
+                <button id="share-loans-wa-btn" type="button" class="min-h-[34px] px-3 rounded-xl bg-[#25D366] text-white text-xs font-bold">📲 WhatsApp</button>
+              </div>
+            </div>
+
+            <form id="add-loan-form" class="p-4 sm:p-5 rounded-3xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
+              <h3 class="text-sm font-extrabold mb-3">➕ Add New Loan / Monthly EMI</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                <div class="lg:col-span-2">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">EMI / Loan Name *</label>
+                  <input id="loan-name" type="text" required placeholder="e.g., Car Loan" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div class="lg:col-span-2">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Taken From *</label>
+                  <input id="loan-lender" type="text" required placeholder="e.g., HDFC Bank" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Monthly (₹) *</label>
+                  <input id="loan-emi-amount" type="number" min="1" step="0.01" required placeholder="5000" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Day (1–31) *</label>
+                  <input id="loan-emi-day" type="number" min="1" max="31" required placeholder="5" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Total Months *</label>
+                  <input id="loan-total-months" type="number" min="1" required placeholder="24" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Months Paid</label>
+                  <input id="loan-paid-months" type="number" min="0" value="0" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div class="sm:col-span-2 lg:col-span-4 flex items-end justify-end">
+                  <button type="submit" class="w-full sm:w-auto min-h-[40px] px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">➕ Save Loan / EMI</button>
+                </div>
+              </div>
+            </form>
+
+            <div id="active-loans-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5"></div>
+            <div id="closed-loans-list" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-3.5"></div>
+
+            <!-- Dedicated Closed Loans Summary List & PDF Export -->
+            <div id="closed-loans-summary-section" class="hidden pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm sm:text-base font-extrabold">✅ Closed Loans List</h3>
+                  <p class="text-xs text-slate-500">Complete archive of paid-off and closed loans with closing notes.</p>
+                </div>
+                <button id="export-closed-loans-pdf-btn" type="button" class="min-h-[34px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">📄 Export Closed Loans PDF</button>
+              </div>
+              <div id="closed-loans-table-list" class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto bg-white dark:bg-slate-800/40"></div>
+            </div>
+
+            <!-- Monthly Auto-Debit Transactions -->
+            <div id="loan-transactions-section" class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm sm:text-base font-extrabold">🧾 Monthly Auto-Debit Transactions</h3>
+                  <p class="text-xs text-slate-500">Automatically logged when an active loan's monthly deduction day is reached.</p>
+                </div>
+                <button id="export-transactions-pdf-btn" type="button" class="min-h-[34px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">📄 Export Transactions PDF</button>
+              </div>
+              <div id="loan-transactions-list" class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto bg-white dark:bg-slate-800/40"></div>
+            </div>
+          </div>
+
+          <!-- SAVINGS PANEL -->
+          <div id="fin-panel-savings" class="hidden p-4 sm:p-6 space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">Total: <span id="sav-kpi-total" class="fin-amt">₹0</span></span>
+                <span class="px-3 py-1 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 text-xs font-bold">🏦 Bank: <span id="sav-kpi-bank" class="fin-amt">₹0</span></span>
+                <span class="px-3 py-1 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold">💵 Cash: <span id="sav-kpi-cash" class="fin-amt">₹0</span></span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="export-savings-pdf-btn" type="button" class="min-h-[34px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">📄 Savings PDF</button>
+                <button id="share-savings-wa-btn" type="button" class="min-h-[34px] px-3 rounded-xl bg-[#25D366] text-white text-xs font-bold">📲 WhatsApp</button>
+              </div>
+            </div>
+
+            <form id="add-saving-form" class="p-4 sm:p-5 rounded-3xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
+              <h3 class="text-sm font-extrabold mb-3">➕ Add Savings / Investment</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Type *</label>
+                  <select id="sav-type" class="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold">
+                    <option value="Bank" selected>🏦 Bank</option>
+                    <option value="Cash">💵 Cash</option>
+                  </select>
+                </div>
+                <div id="sav-bank-name-wrap" class="lg:col-span-2">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Bank Name *</label>
+                  <input id="sav-bank-name" type="text" placeholder="e.g., SBI, HDFC" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div id="sav-category-wrap">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Category *</label>
+                  <select id="sav-category" class="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold">
+                    <option value="Savings Account">Savings Account</option>
+                    <option value="Investment">Investment</option>
+                    <option value="PPF">PPF</option>
+                    <option value="FD">FD</option>
+                    <option value="RD">RD</option>
+                    <option value="Schemes">Schemes</option>
+                  </select>
+                </div>
+                <div id="sav-scheme-wrap" class="hidden lg:col-span-2">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Scheme Name *</label>
+                  <input id="sav-scheme-name" type="text" placeholder="e.g., PPF / MIS" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div id="sav-cash-label-wrap" class="hidden lg:col-span-3">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Cash Label</label>
+                  <input id="sav-cash-label" type="text" placeholder="e.g., Home Safe" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Amount (₹) *</label>
+                  <input id="sav-amount" type="number" min="0" step="0.01" required placeholder="25000" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div class="sm:col-span-2 lg:col-span-4">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Notes</label>
+                  <input id="sav-notes" type="text" placeholder="Optional maturity or interest notes" class="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div class="sm:col-span-2 lg:col-span-2 flex items-end justify-end">
+                  <button type="submit" class="w-full min-h-[40px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">💾 Save Entry</button>
+                </div>
+              </div>
+            </form>
+
+            <div id="savings-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5"></div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Footer -->
+      <footer class="py-4 px-4 pb-24 lg:pb-4 text-center text-xs text-slate-500 dark:text-slate-400 border-t border-slate-200/70 dark:border-white/5">
+        <span class="font-black text-slate-900 dark:text-white tracking-tight">CH<span class="text-emerald-500">A</span>PPY</span>
+        <span class="text-emerald-600 dark:text-emerald-400 font-semibold"> TASKS &amp; FINANCE</span>
+        — Founder &amp; Developer: <span class="font-bold text-slate-900 dark:text-white">Tarun Banerjee</span>
+      </footer>
+    </div>
+
+    <!-- Mobile Floating Pill Bottom Dock -->
+    <nav id="mobile-bottom-nav" aria-label="Mobile Navigation"
+      class="lg:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-slate-900/95 backdrop-blur-2xl border border-white/15 rounded-3xl p-1.5 shadow-2xl shadow-black/60">
+      <div class="relative grid grid-cols-5 items-center">
+        <div id="mobile-nav-pill" class="sliding-pill-indicator absolute top-0 bottom-0 left-0 w-1/5 rounded-2xl bg-emerald-600 shadow-lg shadow-emerald-600/30 pointer-events-none"></div>
+        <button type="button" data-app-nav="tasks" class="mobile-nav-btn relative z-10 py-2 flex flex-col items-center justify-center gap-0.5 text-white transition"><span class="text-base leading-none">✅</span><span class="text-[10px] font-bold">Tasks</span></button>
+        <button type="button" data-app-nav="milestones" class="mobile-nav-btn relative z-10 py-2 flex flex-col items-center justify-center gap-0.5 text-slate-400 transition"><span class="text-base leading-none">🎯</span><span class="text-[10px] font-bold">Goals</span></button>
+        <button type="button" data-app-nav="finance" class="mobile-nav-btn relative z-10 py-2 flex flex-col items-center justify-center gap-0.5 text-slate-400 transition"><span class="text-base leading-none">💰</span><span class="text-[10px] font-bold">Finance</span></button>
+        <button type="button" data-app-nav="calendar" class="mobile-nav-btn relative z-10 py-2 flex flex-col items-center justify-center gap-0.5 text-slate-400 transition"><span class="text-base leading-none">📅</span><span class="text-[10px] font-bold">Calendar</span></button>
+        <button type="button" data-app-nav="pivot" class="mobile-nav-btn relative z-10 py-2 flex flex-col items-center justify-center gap-0.5 text-slate-400 transition"><span class="text-base leading-none">📊</span><span class="text-[10px] font-bold">Pivot</span></button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- =========================================================
+       MODALS
+       ========================================================= -->
+
+  <!-- Edit Task Modal -->
+  <div id="edit-todo-modal" class="hidden fixed inset-0 z-[70] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <form id="edit-todo-form" class="sheet-animate w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">Edit Task</h3>
+        <button id="close-edit-todo-x" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <input type="hidden" id="edit-todo-id" />
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Task Title *</label>
+          <input id="edit-todo-title" type="text" required class="w-full min-h-[44px] px-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Due Date &amp; Time</label>
+            <input id="edit-todo-due" type="datetime-local" class="w-full min-h-[44px] px-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Priority</label>
+            <select id="edit-todo-priority" class="w-full min-h-[44px] px-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold">
+              <option value="High">🔴 High</option>
+              <option value="Low">🟢 Low</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Details</label>
+          <textarea id="edit-todo-details" rows="3" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm resize-none"></textarea>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <button id="cancel-edit-todo-btn" type="button" class="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold">Cancel</button>
+        <button type="submit" class="min-h-[40px] px-5 rounded-xl bg-emerald-600 text-white text-sm font-bold">Save Changes</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Share Task Modal (with Branded HTML5 Canvas Card) -->
+  <div id="share-todo-modal" class="hidden fixed inset-0 z-[75] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div class="sheet-animate w-full sm:max-w-2xl bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-extrabold">🚀 Share Task</h3>
+          <p class="text-xs text-slate-500">WhatsApp, copy formatted text, live user share, or branded PNG card.</p>
+        </div>
+        <button id="close-share-todo-x" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+          <h4 class="text-sm font-bold">👤 Share with CHAPPY User</h4>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="share-user-query" type="text" placeholder="e.g., #9049 or tarun_b" class="flex-1 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm" />
+            <button id="share-send-user-btn" type="button" class="min-h-[42px] px-4 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-bold">Share Task</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button id="share-whatsapp-btn" type="button" class="min-h-[44px] rounded-xl bg-[#25D366] text-white font-bold text-sm">📲 Share via WhatsApp</button>
+          <button id="share-copy-btn" type="button" class="min-h-[44px] rounded-xl bg-slate-800 text-white font-bold text-sm">📋 Copy Formatted Text</button>
+        </div>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-sm font-bold">🎨 Branded Card Preview</h4>
+            <button id="share-download-img-btn" type="button" class="min-h-[34px] px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold">⬇ Download PNG</button>
+          </div>
+          <div class="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950">
+            <canvas id="share-card-canvas" width="900" height="520" class="w-full h-auto block"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-[70] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div class="sheet-animate w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">Settings</h3>
+        <button id="close-settings-x" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <div class="flex items-center justify-between p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+          <div><h4 class="text-sm font-bold">Appearance</h4><p class="text-xs text-slate-500">Dark &amp; Light mode</p></div>
+          <button type="button" class="theme-toggle-btn min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+            <span class="theme-icon">☀️</span> <span class="theme-label">Light</span>
+          </button>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5">
+          <h4 class="text-sm font-bold">Design Studio Themes</h4>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-design-pick="plum" class="min-h-[36px] px-3 rounded-xl border border-purple-500/40 bg-[#1c0f30] text-amber-200 text-xs font-bold">👑 Plum &amp; Gold</button>
+            <button type="button" data-design-pick="emerald" class="min-h-[36px] px-3 rounded-xl border border-emerald-500/40 bg-[#041a11] text-emerald-300 text-xs font-bold">🟢 Cyber Emerald</button>
+            <button type="button" data-design-pick="aurora" class="min-h-[36px] px-3 rounded-xl border border-cyan-500/40 bg-[#06182c] text-cyan-200 text-xs font-bold">🌌 Ocean Aurora</button>
+            <button type="button" data-design-pick="crimson" class="min-h-[36px] px-3 rounded-xl border border-rose-500/40 bg-[#230a12] text-rose-200 text-xs font-bold">🔥 Sunset Crimson</button>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-bold">Account Info</h4>
+            <button id="edit-profile-btn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">Edit Profile</button>
+          </div>
+          <div id="profile-view-mode" class="space-y-1.5 text-xs">
+            <div class="flex justify-between"><span class="text-slate-500">Name</span><span id="settings-name" class="font-bold">-</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Chappy ID</span><span id="settings-chappy-id" class="font-bold">-</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Chappy Code</span><span id="settings-chappy-code" class="font-bold text-emerald-500">-</span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-500">Email</span><span id="settings-email" class="font-bold truncate">-</span></div>
+          </div>
+          <form id="profile-edit-form" class="hidden space-y-2.5 pt-1">
+            <input id="edit-profile-name" type="text" required minlength="2" maxlength="60" placeholder="Display Name" class="w-full min-h-[38px] px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+            <input id="edit-profile-chappy-id" type="text" required minlength="3" maxlength="24" placeholder="Chappy ID" class="w-full min-h-[38px] px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+            <div class="flex justify-end gap-2">
+              <button id="cancel-profile-edit-btn" type="button" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+              <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/20 space-y-2.5">
+          <h4 class="text-sm font-bold text-rose-600 dark:text-rose-400">Danger Zone</h4>
+          <p class="text-xs text-slate-500">Clear your local CHAPPY account data and return to login.</p>
+          <button id="delete-account-btn" type="button" class="w-full min-h-[40px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition">Delete Account</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pivot Analytics Modal -->
+  <div id="pivot-modal" class="hidden fixed inset-0 z-[75] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div class="sheet-animate w-full sm:max-w-3xl bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-extrabold">📊 Personal Data Pivot Chart</h3>
+          <p class="text-xs text-slate-500">Summary of tasks, milestones &amp; private finance</p>
+        </div>
+        <button id="close-pivot-x" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div id="pivot-modal-body" class="p-5 space-y-5 overflow-y-auto flex-1"></div>
+      <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+        <button id="close-pivot-btn" type="button" class="min-h-[40px] px-5 rounded-xl bg-emerald-600 text-white text-sm font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal (No browser alert/confirm) -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-[90] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div class="sheet-animate w-full sm:max-w-sm bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 p-6">
+      <h3 id="confirm-title" class="text-lg font-extrabold mb-2">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-slate-500 dark:text-slate-400 mb-6">Are you sure?</p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel-btn" type="button" class="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold">Cancel</button>
+        <button id="confirm-ok-btn" type="button" class="min-h-[40px] px-4 rounded-xl bg-rose-600 text-white text-sm font-bold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Close Loan Modal -->
+  <div id="close-loan-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <form id="close-loan-form" class="sheet-animate w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">Close Loan</h3>
+        <button id="close-loan-x" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <input type="hidden" id="close-loan-id" />
+        <p id="close-loan-summary" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-3 rounded-xl"></p>
+        <textarea id="close-loan-note" rows="3" required placeholder="Mandatory closing note (e.g., Paid off, NOC received)..." class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm resize-none"></textarea>
+      </div>
+      <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <button id="cancel-close-loan-btn" type="button" class="min-h-[38px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button type="submit" class="min-h-[38px] px-5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Confirm Close</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Edit Milestone Modal -->
+  <div id="edit-milestone-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <form id="edit-milestone-form" class="sheet-animate w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">✏️ Edit Milestone</h3>
+        <button id="close-edit-ms-x" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input type="hidden" id="edit-ms-id" />
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Milestone Title *</label>
+          <input id="edit-ms-title" type="text" required class="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Horizon</label>
+          <select id="edit-ms-horizon" class="w-full min-h-[42px] px-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold">
+            <option value="6m">Short-Term (6-Month Goal)</option>
+            <option value="1y">Mid-Term (1-Year Goal)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Details / Notes</label>
+          <textarea id="edit-ms-details" rows="3" class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm resize-none"></textarea>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <button id="cancel-edit-ms-btn" type="button" class="min-h-[38px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button type="submit" class="min-h-[38px] px-5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save Changes</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Move Milestone to Task Modal -->
+  <div id="move-milestone-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <form id="move-milestone-form" class="sheet-animate w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">➜ Move Milestone to Task</h3>
+        <button id="close-move-ms-x" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input type="hidden" id="move-ms-id" />
+        <p id="move-ms-summary" class="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-3 rounded-xl"></p>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Task Priority *</label>
+          <select id="move-ms-priority" class="w-full min-h-[42px] px-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold">
+            <option value="High">🔴 High Priority</option>
+            <option value="Low">🟢 Low Priority</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Due Date &amp; Time *</label>
+          <input id="move-ms-due" type="datetime-local" required class="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input id="move-ms-remove" type="checkbox" class="w-4 h-4 accent-emerald-600" />
+          <span>Remove from Milestones after moving</span>
+        </label>
+      </div>
+      <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <button id="cancel-move-ms-btn" type="button" class="min-h-[38px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button type="submit" class="min-h-[38px] px-5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Move to Tasks</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Edit Active Loan Modal -->
+  <div id="edit-loan-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <form id="edit-loan-form" class="sheet-animate w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">✏️ Edit Loan / EMI</h3>
+        <button id="close-edit-loan-x" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+      </div>
+      <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <input type="hidden" id="edit-loan-id" />
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">EMI / Loan Name *</label>
+          <input id="edit-loan-name" type="text" required class="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Taken From *</label>
+          <input id="edit-loan-lender" type="text" required class="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Monthly EMI (₹) *</label>
+          <input id="edit-loan-emi-amount" type="number" min="1" step="0.01" required class="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Deduction Day (1–31) *</label>
+          <input id="edit-loan-emi-day" type="number" min="1" max="31" required class="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Total Months *</label>
+          <input id="edit-loan-total-months" type="number" min="1" required class="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Months Paid *</label>
+          <input id="edit-loan-paid-months" type="number" min="0" required class="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+      </div>
+      <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <button id="cancel-edit-loan-btn" type="button" class="min-h-[38px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button type="submit" class="min-h-[38px] px-5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save Loan</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Terms and Policies Modal -->
+  <div id="terms-modal" class="hidden fixed inset-0 z-[85] bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div class="sheet-animate w-full sm:max-w-2xl bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60">
+        <div>
+          <h3 class="text-lg font-extrabold">Terms and Policies</h3>
+          <p class="text-xs text-slate-500">Effective Date: 24/12/2026</p>
+        </div>
+        <button id="close-terms-x" type="button" class="p-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700">✕</button>
+      </div>
+      <div class="p-5 sm:p-6 space-y-4 overflow-y-auto text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex-1">
+        <section><h4 class="font-extrabold text-slate-900 dark:text-white mb-1">1. Introduction</h4><p>Welcome to CHappy. CHappy is a personal management platform designed to help users organise daily tasks, manage schedules, track expenses, monitor income, create budgets and achieve savings goals. By accessing or using our website, you agree to comply with these Terms and Conditions.</p></section>
+        <section><h4 class="font-extrabold text-slate-900 dark:text-white mb-1">2. Acceptance of Terms</h4><p>By registering or using CHappy, you confirm you have read and understood these terms, agree to follow applicable laws, provide accurate information, and use the platform responsibly.</p></section>
+        <section><h4 class="font-extrabold text-slate-900 dark:text-white mb-1">3. User Registration &amp; Security</h4><p>Users are responsible for maintaining the confidentiality of login credentials and any activity performed through their account, subject to applicable law. CHappy may suspend accounts involved in fraudulent or suspicious activities.</p></section>
+        <section><h4 class="font-extrabold text-slate-900 dark:text-white mb-1">4. Task &amp; Schedule Policy</h4><p>Users are responsible for entering accurate task details, dates, and timings. Reminders are provided as assistance and may occasionally be delayed or interrupted.</p></section>
+        <section><h4 class="font-extrabold text-slate-900 dark:text-white mb-1">5. Finance, Savings &amp; Disclaimer</h4><p>CHappy is not a bank, financial institution, investment adviser or lending organisation. Financial and savings features are strictly for personal tracking and budgeting. CHappy does not hold, collect, or safeguard user savings.</p></section>
+        <section><h4 class="font-extrabold text-slate-900 dark:text-white mb-1">6. Privacy &amp; Prohibited Activities</h4><p>Personal information is processed in accordance with applicable Indian data protection laws. Hacking, unauthorized access, malicious uploads, and misuse of platform features are strictly prohibited.</p></section>
+        <section><h4 class="font-extrabold text-slate-900 dark:text-white mb-1">7. Governing Law &amp; Jurisdiction</h4><p>These Terms are governed by the laws of India, subject to the jurisdiction of the competent courts in Hyderabad/Secunderabad, Telangana, India.</p></section>
+        <section><h4 class="font-extrabold text-slate-900 dark:text-white mb-1">8. Platform</h4><p><strong>Platform Name:</strong> CHappy</p></section>
+      </div>
+      <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+        <button id="close-terms-btn" type="button" class="min-h-[40px] px-6 rounded-xl bg-emerald-600 text-white text-sm font-bold">I Understand</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- About CHAPPY Modal Page -->
+  <div id="about-modal" class="hidden fixed inset-0 z-[85] bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div class="sheet-animate w-full sm:max-w-2xl bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-3xl shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-900 text-white">
+        <div class="flex items-center gap-3">
+          <div class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700">
+            <span class="text-xl font-black tracking-tight text-white">CH<span class="text-emerald-400">A</span>PPY</span>
+          </div>
+          <div>
+            <h3 class="text-lg font-extrabold leading-tight">About CHAPPY</h3>
+            <p class="text-[11px] font-semibold text-emerald-400 tracking-wider uppercase">Tasks &amp; Finance Workspace</p>
+          </div>
+        </div>
+        <button id="close-about-x" type="button" class="p-2 rounded-xl hover:bg-white/10 text-slate-300">✕</button>
+      </div>
+      <div class="p-5 sm:p-6 space-y-5 overflow-y-auto text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex-1">
+        <section class="space-y-1.5">
+          <h4 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">What is CHAPPY?</h4>
+          <p>CHAPPY is a personal productivity and private finance workspace built to help you organize your daily tasks, plan long-term goals, and stay on top of your money — all in one clean, secure place.</p>
+        </section>
+
+        <section class="space-y-2.5">
+          <h4 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">What We Do Inside CHAPPY</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <p class="font-bold text-slate-900 dark:text-white mb-0.5">✅ Daily Tasks &amp; History</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Manage priorities, due dates, reminders, and automatically archive completed tasks with timestamps.</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <p class="font-bold text-slate-900 dark:text-white mb-0.5">🎯 6M &amp; 1Y Milestones</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Plan short- and mid-term goals, edit anytime, and move them to Tasks with priority &amp; schedule.</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <p class="font-bold text-slate-900 dark:text-white mb-0.5">💰 Private Finance</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Track active &amp; closed loans, monthly EMIs, auto-debit history, savings vault, privacy blur, and PDF exports.</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <p class="font-bold text-slate-900 dark:text-white mb-0.5">📊 Calendar &amp; Pivot</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">See color-coded task counts by date and get a full account summary in your personal Pivot Chart.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Founder &amp; Developer</p>
+            <p class="text-base font-black text-emerald-600 dark:text-emerald-400">Tarun Banerjee</p>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-bold">CHAPPY Platform</span>
+        </section>
+      </div>
+      <div class="p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+        <button id="close-about-btn" type="button" class="min-h-[40px] px-6 rounded-xl bg-emerald-600 text-white text-sm font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating CHAPPY Bot (Login Screen Only) -->
+  <div id="chappy-bot-widget" class="fixed bottom-5 right-5 z-[60] flex flex-col items-end gap-3">
+    <div id="chappy-bot-panel" class="hidden w-[calc(100vw-2rem)] max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col sheet-animate">
+      <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center">🤖</div>
+          <div>
+            <h4 class="text-sm font-extrabold leading-tight">CH<span class="text-emerald-400">A</span>PPY Bot</h4>
+            <p class="text-[10px] text-emerald-400 font-semibold">Login Guide • Tap to ask</p>
+          </div>
+        </div>
+        <button id="chappy-bot-close-btn" type="button" class="p-1.5 rounded-xl hover:bg-white/10 text-slate-300">✕</button>
+      </div>
+      <div id="chappy-bot-messages" class="flex-1 p-4 space-y-2.5 overflow-y-auto max-h-60 bg-slate-50 dark:bg-slate-950/60 text-xs sm:text-sm">
+        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-slate-700 dark:text-slate-200">
+          Hi! I'm <strong>CHAPPY Bot</strong> 🤖. Ask me about creating an account, email verification, how CHAPPY works, or deleting your account.
+        </div>
+      </div>
+      <div class="px-3 py-2 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-1.5">
+        <button type="button" data-bot-q="How to create an account?" class="px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-300 text-[11px] font-bold">👤 Create Account</button>
+        <button type="button" data-bot-q="How to verify my email?" class="px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-300 text-[11px] font-bold">✉️ Verify Email</button>
+        <button type="button" data-bot-q="How does CHAPPY work?" class="px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-[11px] font-bold">⚙️ How It Works</button>
+        <button type="button" data-bot-q="About CHAPPY" class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 text-[11px] font-bold">ℹ️ About CHAPPY</button>
+        <button type="button" data-bot-q="How to delete my account?" class="px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-300 text-[11px] font-bold">🗑️ Delete Account</button>
+      </div>
+      <form id="chappy-bot-form" class="p-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
+        <input id="chappy-bot-input" type="text" autocomplete="off" placeholder="Ask CHAPPY Bot..." class="flex-1 min-h-[38px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <button type="submit" class="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Send</button>
+      </form>
+    </div>
+    <button id="chappy-bot-fab" type="button" aria-label="Open CHAPPY Bot"
+      class="relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl shadow-emerald-600/40 ring-4 ring-emerald-500/20 flex items-center justify-center transition hover:scale-105 active:scale-95 text-2xl">🤖</button>
+  </div>
+
+  <!-- =========================================================
+       APPLICATION LOGIC (LocalStorage Persistence + Demo Data)
+       ========================================================= -->
+  <script>
+    const STORAGE_KEY = 'chappy_app_state_v1';
+    const REMINDER_SNOOZE_MS = 15 * 60 * 1000;
+
+    // Default seed data so the preview feels rich & immediately interactive
+    const DEFAULT_STATE = {
+      loggedIn: false,
+      profile: {
+        name: 'Tarun Banerjee',
+        chappyId: 'tarun_b',
+        chappyNumber: '9049',
+        email: 'tarun@chappy.app'
+      },
+      todos: [
+        {
+          id: 't1',
+          title: 'Review monthly EMI & savings budget',
+          details: 'Check auto-debit schedule and transfer surplus to PPF.',
+          dueDate: new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 16),
+          priority: 'High',
+          completed: false,
+          sharedFrom: ''
+        },
+        {
+          id: 't2',
+          title: 'Finalize Q1 project roadmap',
+          details: 'Shared from Alex (#4102) — please review milestones.',
+          dueDate: new Date(Date.now() + 26 * 3600000).toISOString().slice(0, 16),
+          priority: 'High',
+          completed: false,
+          sharedFrom: 'Alex (#4102)'
+        },
+        {
+          id: 't3',
+          title: 'Renew gym membership',
+          details: 'Ask about annual discount plan.',
+          dueDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 16),
+          priority: 'Low',
+          completed: false,
+          sharedFrom: ''
+        },
+        {
+          id: 't4',
+          title: 'Backup important tax receipts',
+          details: 'Uploaded PDFs to encrypted folder.',
+          dueDate: new Date(Date.now() - 86400000).toISOString().slice(0, 16),
+          priority: 'Low',
+          completed: true,
+          completedAt: new Date(Date.now() - 3600000 * 5).toISOString(),
+          sharedFrom: ''
+        }
+      ],
+      milestones: [
+        {
+          id: 'm1',
+          title: 'Build 6-month emergency fund (₹2,00,000)',
+          horizon: '6m',
+          details: 'Automate ₹18,000 monthly transfer into high-yield savings.'
+        },
+        {
+          id: 'm2',
+          title: 'Close vehicle loan early',
+          horizon: '1y',
+          details: 'Make 2 extra principal prepayments this year.'
+        }
+      ],
+      loans: [
+        {
+          id: 'l1',
+          name: 'Car Loan',
+          lender: 'HDFC Bank',
+          emiAmount: 14500,
+          emiDay: 5,
+          totalMonths: 36,
+          paidMonths: 14,
+          status: 'active',
+          lastDeductedMonth: ''
+        },
+        {
+          id: 'l2',
+          name: 'Laptop No-Cost EMI',
+          lender: 'ICICI Card',
+          emiAmount: 6200,
+          emiDay: 18,
+          totalMonths: 12,
+          paidMonths: 7,
+          status: 'active',
+          lastDeductedMonth: ''
+        },
+        {
+          id: 'l3',
+          name: 'Phone Upgrade EMI',
+          lender: 'Axis Bank',
+          emiAmount: 4800,
+          emiDay: 10,
+          totalMonths: 6,
+          paidMonths: 6,
+          status: 'closed',
+          closedDate: '12/10/2026',
+          closingNote: 'Paid in full. NOC received.'
+        }
+      ],
+      loanTransactions: [
+        {
+          id: 'tx1',
+          loanName: 'Car Loan',
+          lender: 'HDFC Bank',
+          monthKey: '2026-12',
+          amount: 14500,
+          installment: '14/36',
+          deductedAt: '2026-12-05T09:00:00.000Z'
+        },
+        {
+          id: 'tx2',
+          loanName: 'Laptop No-Cost EMI',
+          lender: 'ICICI Card',
+          monthKey: '2026-12',
+          amount: 6200,
+          installment: '7/12',
+          deductedAt: '2026-12-18T09:00:00.000Z'
+        }
+      ],
+      savings: [
+        { id: 's1', type: 'Bank', bankName: 'SBI', category: 'Savings Account', amount: 125000, notes: 'Emergency buffer' },
+        { id: 's2', type: 'Bank', bankName: 'HDFC', category: 'FD', amount: 85000, notes: '7.1% p.a. maturing Aug 2027' },
+        { id: 's3', type: 'Cash', cashLabel: 'Home Safe', amount: 18500, notes: 'Petty cash reserve' }
+      ],
+      reminderSnoozes: {},
+      clearedSharedIds: []
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return { ...structuredClone(DEFAULT_STATE), ...parsed };
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+    let state = loadState();
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    let currentFilter = 'all';
+    let currentSearch = '';
+    let selectedCalendarDate = '';
+    let calendarViewDate = new Date();
+    let currentMilestoneTab = 'all';
+    let financePrivacyBlur = false;
+    let activeShareTask = null;
+
+    // Helpers
+    function escapeHtml(s) {
+      return s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+    function formatDateTime(v) {
+      if (!v) return '';
+      const d = new Date(v);
+      return isNaN(d.getTime()) ? '' : d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+    function formatINR(n) {
+      return '₹' + (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const styles = {
+        success: { icon: '✅', bar: 'bg-emerald-400', border: 'border-emerald-500/50' },
+        error: { icon: '⚠️', bar: 'bg-rose-400', border: 'border-rose-500/50' },
+        warning: { icon: '🔔', bar: 'bg-amber-400', border: 'border-amber-500/50' },
+        info: { icon: '✨', bar: 'bg-sky-400', border: 'border-sky-500/40' }
+      };
+      const st = styles[type] || styles.info;
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto relative w-full overflow-hidden rounded-full sm:rounded-2xl border bg-slate-900/95 text-white backdrop-blur-2xl shadow-2xl toast-enter cursor-pointer ${st.border}`;
+      toast.innerHTML = `<div class="px-4 py-2.5 flex items-center gap-2.5"><span class="text-base shrink-0">${st.icon}</span><p class="text-xs sm:text-sm font-semibold flex-1">${escapeHtml(message)}</p><span class="text-[10px] text-slate-400 font-bold">✕</span></div><div class="h-[2.5px] w-full bg-white/10"><div class="toast-progress-bar h-full ${st.bar}"></div></div>`;
+      const dismiss = () => {
+        if (toast.dataset.closing) return;
+        toast.dataset.closing = '1';
+        toast.classList.replace('toast-enter', 'toast-exit');
+        setTimeout(() => toast.remove(), 240);
+      };
+      toast.addEventListener('click', dismiss);
+      container.appendChild(toast);
+      setTimeout(dismiss, 3600);
+    }
+
+    function openConfirmModal(title, message, okLabel = 'Confirm') {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+        okBtn.textContent = okLabel;
+        modal.classList.remove('hidden');
+        const done = (res) => {
+          modal.classList.add('hidden');
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+          resolve(res);
+        };
+        const onOk = () => done(true);
+        const onCancel = () => done(false);
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    function copyText(txt) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Copied to clipboard!', 'success');
+    }
+
+    // Theme & Design Studio
+    function applyTheme(theme) {
+      const isDark = theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      try { localStorage.setItem('chappy_theme', theme); } catch {}
+      document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+        const ic = btn.querySelector('.theme-icon');
+        const lb = btn.querySelector('.theme-label');
+        if (ic) ic.textContent = isDark ? '☀️' : '🌙';
+        if (lb) lb.textContent = isDark ? 'Light' : 'Dark';
+      });
+    }
+    try { applyTheme(localStorage.getItem('chappy_theme') || 'dark'); } catch { applyTheme('dark'); }
+    document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isDark = document.documentElement.classList.contains('dark');
+        document.body.style.background = '';
+        applyTheme(isDark ? 'light' : 'dark');
+      });
+    });
+
+    const DESIGN_THEMES = {
+      plum: { bg: 'radial-gradient(circle at top left, rgba(168,85,247,0.22), transparent 45%), #140a24', label: 'Plum & Gold' },
+      emerald: { bg: 'radial-gradient(circle at top left, rgba(16,185,129,0.22), transparent 45%), #04120c', label: 'Cyber Emerald' },
+      aurora: { bg: 'radial-gradient(circle at top left, rgba(34,211,238,0.22), transparent 45%), #051324', label: 'Ocean Aurora' },
+      crimson: { bg: 'radial-gradient(circle at top left, rgba(244,63,94,0.22), transparent 45%), #1c080e', label: 'Sunset Crimson' }
+    };
+    document.querySelectorAll('[data-design-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = DESIGN_THEMES[btn.dataset.designPick];
+        if (!t) return;
+        applyTheme('dark');
+        document.body.style.background = t.bg;
+        document.body.style.backgroundAttachment = 'fixed';
+        showToast(`Theme applied: ${t.label}`, 'success');
+      });
+    });
+
+    // Password toggle
+    document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById(btn.dataset.togglePw);
+        if (input) input.type = input.type === 'password' ? 'text' : 'password';
+      });
+    });
+
+    // Live Clock
+    function updateLiveClock() {
+      const el = document.getElementById('live-clock');
+      if (!el) return;
+      const now = new Date();
+      el.textContent = `${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} • ${now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`;
+    }
+    updateLiveClock();
+    setInterval(updateLiveClock, 1000);
+
+    // Notification Shade
+    function getActiveNotifications() {
+      const now = Date.now();
+      const items = [];
+      state.todos.forEach(t => {
+        if (t.sharedFrom && !state.clearedSharedIds.includes(t.id)) {
+          items.push({ taskId: t.id, kind: 'shared', icon: '📩', title: `Shared by ${t.sharedFrom}`, message: t.title });
+        }
+      });
+      state.todos.forEach(t => {
+        if (t.completed || !t.dueDate) return;
+        const dueTs = new Date(t.dueDate).getTime();
+        if (isNaN(dueTs) || dueTs > now + 24 * 3600000) return;
+        if (Number(state.reminderSnoozes[t.id] || 0) > now) return;
+        const isOverdue = dueTs < now;
+        items.push({
+          taskId: t.id,
+          kind: 'reminder',
+          icon: isOverdue ? '⏰' : '🔔',
+          title: isOverdue ? `Overdue: ${t.title}` : `Reminder: ${t.title}`,
+          message: `${isOverdue ? 'Was due' : 'Due'} ${formatDateTime(t.dueDate)}`
+        });
+      });
+      return items;
+    }
+
+    function renderNotificationShade() {
+      const items = getActiveNotifications();
+      const badge = document.getElementById('shade-count-badge');
+      const pill = document.getElementById('shade-strip-pill');
+      const listEl = document.getElementById('notification-shade-list');
+      if (badge) { badge.textContent = items.length > 9 ? '9+' : String(items.length); badge.classList.toggle('hidden', !items.length); }
+      if (pill) { pill.textContent = items.length > 9 ? '9+' : String(items.length); pill.classList.toggle('hidden', !items.length); }
+      if (!listEl) return;
+      if (!items.length) {
+        listEl.innerHTML = `<p class="text-center text-xs text-slate-400 py-10">You're all caught up.</p>`;
+        return;
+      }
+      listEl.innerHTML = items.map(n => `
+        <div class="p-3.5 rounded-2xl border border-white/10 bg-white/5 flex items-start gap-3">
+          <span class="text-lg shrink-0">${n.icon}</span>
+          <div class="flex-1 min-w-0">
+            <p class="text-[9px] font-black uppercase tracking-wider text-slate-400">${n.kind === 'shared' ? 'Shared Task' : 'Reminder • 15m'}</p>
+            <p class="text-xs sm:text-sm font-extrabold text-white break-words">${escapeHtml(n.title)}</p>
+            <p class="text-[11px] text-slate-300 mt-0.5">${escapeHtml(n.message)}</p>
+          </div>
+          <button type="button" data-dismiss-kind="${n.kind}" data-dismiss-task="${n.taskId}" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-rose-500 text-xs font-black transition">✕</button>
+        </div>
+      `).join('');
+    }
+    function openShade() {
+      renderNotificationShade();
+      document.getElementById('notification-shade-backdrop').classList.remove('hidden');
+      document.getElementById('notification-shade').classList.add('open');
+    }
+    function closeShade() {
+      document.getElementById('notification-shade').classList.remove('open');
+      document.getElementById('notification-shade-backdrop').classList.add('hidden');
+    }
+    document.getElementById('shade-pull-strip').addEventListener('click', openShade);
+    document.getElementById('shade-close-btn').addEventListener('click', closeShade);
+    document.getElementById('shade-handle-close').addEventListener('click', closeShade);
+    document.getElementById('notification-shade-backdrop').addEventListener('click', closeShade);
+    document.getElementById('notification-shade-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-dismiss-task]');
+      if (!btn) return;
+      if (btn.dataset.dismissKind === 'shared') {
+        if (!state.clearedSharedIds.includes(btn.dataset.dismissTask)) state.clearedSharedIds.push(btn.dataset.dismissTask);
+        showToast('Shared alert dismissed.', 'info');
+      } else {
+        state.reminderSnoozes[btn.dataset.dismissTask] = Date.now() + REMINDER_SNOOZE_MS;
+        showToast('Reminder snoozed for 15 minutes.', 'warning');
+      }
+      saveState();
+      renderNotificationShade();
+    });
+    document.getElementById('shade-clear-all-btn').addEventListener('click', () => {
+      const now = Date.now();
+      getActiveNotifications().forEach(n => {
+        if (n.kind === 'shared') {
+          if (!state.clearedSharedIds.includes(n.taskId)) state.clearedSharedIds.push(n.taskId);
+        } else {
+          state.reminderSnoozes[n.taskId] = now + REMINDER_SNOOZE_MS;
+        }
+      });
+      saveState();
+      renderNotificationShade();
+      showToast('Cleared. Reminders repeat in 15 mins until done.', 'info');
+    });
+
+    // Screen Switching
+    function showScreen(name) {
+      document.getElementById('auth-screen').classList.toggle('hidden', name !== 'auth');
+      document.getElementById('dashboard-screen').classList.toggle('hidden', name !== 'dashboard');
+      document.getElementById('chappy-bot-widget').classList.toggle('hidden', name !== 'auth');
+      if (name !== 'auth') document.getElementById('chappy-bot-panel').classList.add('hidden');
+    }
+
+    function syncProfileUI() {
+      const p = state.profile;
+      const code = `#${p.chappyNumber}`;
+      ['header-user-name', 'sidebar-user-name', 'settings-name'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.textContent = p.name;
+      });
+      ['header-chappy-id', 'sidebar-chappy-id', 'settings-chappy-code'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.textContent = code;
+      });
+      document.getElementById('settings-chappy-id').textContent = `@${p.chappyId}`;
+      document.getElementById('settings-email').textContent = p.email;
+    }
+
+    function renderAll() {
+      syncProfileUI();
+      renderTodos();
+      renderMilestones();
+      renderFinance();
+      renderCalendar();
+      renderNotificationShade();
+    }
+
+    // Auth Tabs & Forms
+    const loginForm = document.getElementById('login-form');
+    const signupForm = document.getElementById('signup-form');
+    const forgotForm = document.getElementById('forgot-form');
+    const tabLogin = document.getElementById('tab-login');
+    const tabSignup = document.getElementById('tab-signup');
+    function showAuthTab(tab) {
+      loginForm.classList.add('hidden');
+      signupForm.classList.add('hidden');
+      forgotForm.classList.add('hidden');
+      const act = 'min-h-[42px] rounded-xl text-sm font-bold transition bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm';
+      const inact = 'min-h-[42px] rounded-xl text-sm font-bold transition text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200';
+      if (tab === 'login') { loginForm.classList.remove('hidden'); tabLogin.className = act; tabSignup.className = inact; }
+      else if (tab === 'signup') { signupForm.classList.remove('hidden'); tabSignup.className = act; tabLogin.className = inact; }
+      else forgotForm.classList.remove('hidden');
+    }
+    tabLogin.addEventListener('click', () => showAuthTab('login'));
+    tabSignup.addEventListener('click', () => showAuthTab('signup'));
+    document.getElementById('link-to-signup').addEventListener('click', () => showAuthTab('signup'));
+    document.getElementById('link-to-login').addEventListener('click', () => showAuthTab('login'));
+    document.getElementById('show-forgot-btn').addEventListener('click', () => showAuthTab('forgot'));
+    document.getElementById('back-to-login-btn').addEventListener('click', () => showAuthTab('login'));
+
+    function enterDashboard(msg) {
+      state.loggedIn = true;
+      saveState();
+      showScreen('dashboard');
+      navigateApp('tasks');
+      renderAll();
+      if (msg) showToast(msg, 'success');
+    }
+    loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.profile.email = document.getElementById('login-email').value.trim();
+      enterDashboard('Signed in successfully!');
+      loginForm.reset();
+    });
+    signupForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pw = document.getElementById('signup-password').value;
+      const cpw = document.getElementById('signup-confirm-password').value;
+      if (pw !== cpw) { showToast('Passwords do not match!', 'error'); return; }
+      state.profile.name = document.getElementById('signup-name').value.trim();
+      state.profile.chappyId = document.getElementById('signup-chappy-id').value.trim().replace(/^@/, '').toLowerCase();
+      state.profile.email = document.getElementById('signup-email').value.trim();
+      state.profile.chappyNumber = String(Math.floor(1000 + Math.random() * 9000));
+      enterDashboard(`Account created! Your code is #${state.profile.chappyNumber}.`);
+      signupForm.reset();
+    });
+    forgotForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      showToast('Password reset link sent to your email!', 'success');
+      forgotForm.reset();
+      showAuthTab('login');
+    });
+    document.querySelectorAll('[data-do-logout]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.loggedIn = false;
+        saveState();
+        showScreen('auth');
+        showToast('Logged out.', 'info');
+      });
+    });
+
+    // CHAPPY Bot (Login Screen Only)
+    const botPanel = document.getElementById('chappy-bot-panel');
+    const botMessages = document.getElementById('chappy-bot-messages');
+    const botInput = document.getElementById('chappy-bot-input');
+    function appendBot(text, isUser = false) {
+      const d = document.createElement('div');
+      d.className = isUser
+        ? 'ml-auto max-w-[85%] bg-emerald-600 text-white rounded-2xl rounded-tr-sm px-3.5 py-2'
+        : 'mr-auto max-w-[90%] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-sm px-3.5 py-2 whitespace-pre-line';
+      d.textContent = text;
+      botMessages.appendChild(d);
+      botMessages.scrollTop = botMessages.scrollHeight;
+    }
+    function botReply(q) {
+      q = (q || '').toLowerCase();
+      if (q.includes('create')) return '👤 Create Account:\n1. Open "Create Account" tab.\n2. Enter Full Name, Chappy ID, Email & Password.\n3. You get a unique 4-digit Chappy Code for sharing!';
+      if (q.includes('verify')) return '✉️ Verify Email:\nOpen your inbox (or spam folder), click the verification link, then refresh your status. You can also try the instant Demo Workspace button!';
+      if (q.includes('delete')) return '🗑️ Delete Account:\nInside the app, open Settings ⚙️ → Danger Zone → Delete Account.';
+      if (q.includes('about') || q.includes('tarun')) return 'ℹ️ About CHAPPY:\nPersonal Tasks, Milestones & Private Finance.\nFounder & Developer: Tarun Banerjee.';
+      if (q.includes('how')) return '⚙️ How CHAPPY Works:\n• Daily Tasks with reminders & branded PNG share cards\n• 6-Month & 1-Year Milestones\n• Private Loans, EMIs & Auto-Debit PDF reports\n• Savings Vault with privacy blur\n• Interactive Calendar & Pivot Analytics';
+      return 'Tap any quick button above to learn about Creating an Account, Verifying Email, How CHAPPY Works, About CHAPPY, or Deleting an Account.';
+    }
+    document.getElementById('chappy-bot-fab').addEventListener('click', () => botPanel.classList.toggle('hidden'));
+    document.getElementById('chappy-bot-close-btn').addEventListener('click', () => botPanel.classList.add('hidden'));
+    document.querySelectorAll('[data-bot-q]').forEach(b => {
+      b.addEventListener('click', () => {
+        botPanel.classList.remove('hidden');
+        appendBot(b.dataset.botQ, true);
+        setTimeout(() => appendBot(botReply(b.dataset.botQ)), 180);
+      });
+    });
+    document.getElementById('chappy-bot-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const t = botInput.value.trim();
+      if (!t) return;
+      botInput.value = '';
+      appendBot(t, true);
+      setTimeout(() => appendBot(botReply(t)), 180);
+    });
+
+    // Navigation
+    const NAV_ORDER = ['tasks', 'milestones', 'finance', 'calendar', 'pivot'];
+    function navigateApp(tab) {
+      const idx = Math.max(0, NAV_ORDER.indexOf(tab));
+      const pill = document.getElementById('mobile-nav-pill');
+      if (pill) pill.style.transform = `translateX(${idx * 100}%)`;
+      document.querySelectorAll('.mobile-nav-btn').forEach(b => {
+        const a = b.dataset.appNav === tab;
+        b.classList.toggle('text-white', a);
+        b.classList.toggle('text-slate-400', !a);
+      });
+      document.querySelectorAll('.desktop-nav-btn').forEach(b => {
+        const a = b.dataset.appNav === tab;
+        b.className = `desktop-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-bold transition ${a ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`;
+      });
+      if (tab === 'finance') {
+        document.getElementById('tasks-page-view').classList.add('hidden');
+        document.getElementById('milestones-page-view').classList.add('hidden');
+        document.getElementById('finance-section').classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (tab === 'pivot') {
+        renderPivotChart();
+        document.getElementById('pivot-modal').classList.remove('hidden');
+        return;
+      }
+      if (tab === 'milestones') {
+        document.getElementById('tasks-page-view').classList.add('hidden');
+        document.getElementById('finance-section').classList.add('hidden');
+        document.getElementById('milestones-page-view').classList.remove('hidden');
+        renderMilestones();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      document.getElementById('tasks-page-view').classList.remove('hidden');
+      document.getElementById('milestones-page-view').classList.add('hidden');
+      document.getElementById('finance-section').classList.add('hidden');
+      const cal = document.getElementById('reminder-calendar-panel');
+      if (tab === 'calendar') {
+        cal.classList.remove('hidden');
+        renderCalendar();
+        cal.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        cal.classList.add('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+    document.querySelectorAll('[data-app-nav]').forEach(b => b.addEventListener('click', () => navigateApp(b.dataset.appNav)));
+    document.getElementById('back-to-tasks-btn').addEventListener('click', () => navigateApp('tasks'));
+    document.getElementById('ms-back-to-tasks-btn').addEventListener('click', () => navigateApp('tasks'));
+
+    // Tasks
+    function renderTodos() {
+      document.getElementById('stat-total').textContent = state.todos.length;
+      document.getElementById('stat-high').textContent = state.todos.filter(t => t.priority === 'High' && !t.completed).length;
+      document.getElementById('stat-low').textContent = state.todos.filter(t => t.priority === 'Low' && !t.completed).length;
+      document.getElementById('stat-done').textContent = state.todos.filter(t => t.completed).length;
+
+      const activeTasks = state.todos.filter(t => {
+        if (t.completed) return false;
+        if (selectedCalendarDate && (!t.dueDate || !t.dueDate.startsWith(selectedCalendarDate))) return false;
+        if (currentFilter === 'high' && t.priority !== 'High') return false;
+        if (currentFilter === 'low' && t.priority !== 'Low') return false;
+        if (currentSearch && !`${t.title} ${t.details || ''}`.toLowerCase().includes(currentSearch)) return false;
+        return true;
+      });
+      const container = document.getElementById('todo-list');
+      if (!activeTasks.length) {
+        container.innerHTML = `<div class="text-center py-12 text-slate-400"><p class="text-3xl mb-2">📝</p><p class="text-sm font-semibold">${currentFilter === 'completed' ? 'Viewing Completed Tasks History below.' : 'No active tasks match your view.'}</p></div>`;
+      } else {
+        const mobile = `<div class="md:hidden p-3 space-y-2.5">${activeTasks.map(t => `
+          <div class="p-3.5 rounded-2xl border bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="flex items-start gap-2.5">
+              <input type="checkbox" data-toggle-id="${t.id}" class="mt-0.5 w-5 h-5 accent-emerald-600 shrink-0" />
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-bold break-words">${escapeHtml(t.title)}</p>
+                ${t.details ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(t.details)}</p>` : ''}
+                ${t.dueDate ? `<p class="text-[11px] font-semibold text-amber-500 mt-1">📅 ${escapeHtml(formatDateTime(t.dueDate))}</p>` : ''}
+                ${t.sharedFrom ? `<p class="text-[10px] font-bold text-indigo-500 mt-1">📩 Shared by ${escapeHtml(t.sharedFrom)}</p>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-700/60">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.priority === 'High' ? 'bg-rose-500/10 text-rose-500' : 'bg-emerald-500/10 text-emerald-500'}">${escapeHtml(t.priority)}</span>
+              <div class="flex gap-1.5">
+                <button data-edit-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold">Edit</button>
+                <button data-share-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">Share</button>
+                <button data-delete-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">Delete</button>
+              </div>
+            </div>
+          </div>`).join('')}</div>`;
+        const desktop = `<div class="hidden md:block"><table class="w-full min-w-[760px] text-left border-collapse">
+          <thead class="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:border-slate-800">
+            <tr><th class="px-5 py-3 w-12">Done</th><th class="px-4 py-3">Task</th><th class="px-4 py-3">Priority</th><th class="px-4 py-3">Due Date</th><th class="px-4 py-3">Status</th><th class="px-5 py-3 text-right">Actions</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/70 dark:divide-slate-800">${activeTasks.map(t => `
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-5 py-3"><input type="checkbox" data-toggle-id="${t.id}" class="w-4 h-4 accent-emerald-600 cursor-pointer" /></td>
+              <td class="px-4 py-3 max-w-xs">
+                <p class="text-sm font-bold">${escapeHtml(t.title)}</p>
+                ${t.details ? `<p class="text-xs text-slate-500 truncate">${escapeHtml(t.details)}</p>` : ''}
+                ${t.sharedFrom ? `<span class="text-[10px] font-bold text-indigo-500">📩 Shared by ${escapeHtml(t.sharedFrom)}</span>` : ''}
+              </td>
+              <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${t.priority === 'High' ? 'bg-rose-500/10 text-rose-500' : 'bg-emerald-500/10 text-emerald-500'}">${escapeHtml(t.priority)}</span></td>
+              <td class="px-4 py-3 text-xs font-semibold text-amber-500">${t.dueDate ? escapeHtml(formatDateTime(t.dueDate)) : '—'}</td>
+              <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-500">Pending</span></td>
+              <td class="px-5 py-3 text-right whitespace-nowrap">
+                <div class="inline-flex gap-1.5">
+                  <button data-edit-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700">Edit</button>
+                  <button data-share-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">Share</button>
+                  <button data-delete-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">Delete</button>
+                </div>
+              </td>
+            </tr>`).join('')}</tbody></table></div>`;
+        container.innerHTML = mobile + desktop;
+      }
+      renderCompletedHistory();
+    }
+
+    function renderCompletedHistory() {
+      const historyTasks = state.todos
+        .filter(t => t.completed)
+        .filter(t => {
+          if (selectedCalendarDate && (!t.dueDate || !t.dueDate.startsWith(selectedCalendarDate))) return false;
+          if (currentFilter === 'high' && t.priority !== 'High') return false;
+          if (currentFilter === 'low' && t.priority !== 'Low') return false;
+          if (currentSearch && !`${t.title} ${t.details || ''}`.toLowerCase().includes(currentSearch)) return false;
+          return true;
+        })
+        .sort((a, b) => new Date(b.completedAt || 0) - new Date(a.completedAt || 0));
+
+      const totalCompleted = state.todos.filter(t => t.completed).length;
+      const badge = document.getElementById('history-count-badge');
+      const clearBtn = document.getElementById('clear-history-btn');
+      if (badge) badge.textContent = String(totalCompleted);
+      if (clearBtn) clearBtn.classList.toggle('hidden', totalCompleted === 0);
+
+      const histContainer = document.getElementById('completed-history-list');
+      if (!histContainer) return;
+      if (!historyTasks.length) {
+        histContainer.innerHTML = `<div class="text-center py-10 text-slate-400"><p class="text-2xl mb-1.5">🕘</p><p class="text-sm font-semibold">No completed tasks in history yet.</p></div>`;
+        return;
+      }
+
+      const mobile = `<div class="md:hidden p-3 space-y-2.5">${historyTasks.map(t => `
+        <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 space-y-2 opacity-90">
+          <div class="flex items-start gap-2.5">
+            <span class="mt-0.5 text-base shrink-0">✅</span>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-bold break-words line-through text-slate-500 dark:text-slate-400">${escapeHtml(t.title)}</p>
+              ${t.details ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(t.details)}</p>` : ''}
+              ${t.dueDate ? `<p class="text-[11px] text-amber-500/80 mt-1">Due: ${escapeHtml(formatDateTime(t.dueDate))}</p>` : ''}
+              <p class="text-[11px] font-semibold text-sky-600 dark:text-sky-400 mt-0.5">Completed on: ${t.completedAt ? escapeHtml(formatDateTime(t.completedAt)) : 'Earlier'}</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-1.5 border-t border-slate-200/70 dark:border-slate-800">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.priority === 'High' ? 'bg-rose-500/10 text-rose-500' : 'bg-emerald-500/10 text-emerald-500'}">${escapeHtml(t.priority)}</span>
+            <div class="flex gap-1.5">
+              <button data-restore-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 text-xs font-bold">↩ Restore</button>
+              <button data-share-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">Share</button>
+              <button data-delete-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">Delete</button>
+            </div>
+          </div>
+        </div>`).join('')}</div>`;
+
+      const desktop = `<div class="hidden md:block"><table class="w-full min-w-[760px] text-left border-collapse">
+        <thead class="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:border-slate-800">
+          <tr><th class="px-5 py-3">Completed Task</th><th class="px-4 py-3">Priority</th><th class="px-4 py-3">Original Due</th><th class="px-4 py-3">Completed On</th><th class="px-5 py-3 text-right">Actions</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70 dark:divide-slate-800">${historyTasks.map(t => `
+          <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+            <td class="px-5 py-3 max-w-xs">
+              <p class="text-sm font-bold line-through text-slate-500 dark:text-slate-400">${escapeHtml(t.title)}</p>
+              ${t.details ? `<p class="text-xs text-slate-500 truncate">${escapeHtml(t.details)}</p>` : ''}
+            </td>
+            <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${t.priority === 'High' ? 'bg-rose-500/10 text-rose-500' : 'bg-emerald-500/10 text-emerald-500'}">${escapeHtml(t.priority)}</span></td>
+            <td class="px-4 py-3 text-xs text-amber-500/80">${t.dueDate ? escapeHtml(formatDateTime(t.dueDate)) : '—'}</td>
+            <td class="px-4 py-3 text-xs font-semibold text-sky-600 dark:text-sky-400">${t.completedAt ? escapeHtml(formatDateTime(t.completedAt)) : 'Earlier'}</td>
+            <td class="px-5 py-3 text-right whitespace-nowrap">
+              <div class="inline-flex gap-1.5">
+                <button data-restore-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 text-xs font-bold hover:bg-sky-500/25">↩ Restore</button>
+                <button data-share-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">Share</button>
+                <button data-delete-id="${t.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">Delete</button>
+              </div>
+            </td>
+          </tr>`).join('')}</tbody></table></div>`;
+      histContainer.innerHTML = mobile + desktop;
+    }
+
+    document.getElementById('add-todo-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.todos.unshift({
+        id: 't_' + Date.now(),
+        title: document.getElementById('todo-title').value.trim(),
+        details: document.getElementById('todo-details').value.trim(),
+        dueDate: document.getElementById('todo-due').value || '',
+        priority: document.getElementById('todo-priority').value,
+        completed: false,
+        completedAt: '',
+        sharedFrom: ''
+      });
+      saveState();
+      renderTodos();
+      renderCalendar();
+      renderNotificationShade();
+      showToast('Task added!', 'success');
+      e.target.reset();
+    });
+    document.getElementById('filter-buttons').addEventListener('click', (e) => {
+      const b = e.target.closest('.filter-btn'); if (!b) return;
+      currentFilter = b.dataset.filter;
+      document.querySelectorAll('.filter-btn').forEach(x => {
+        x.className = 'filter-btn shrink-0 min-h-[34px] px-3.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition';
+      });
+      b.className = 'filter-btn shrink-0 min-h-[34px] px-3.5 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-sm transition';
+      renderTodos();
+      if (currentFilter === 'completed') {
+        const hist = document.getElementById('completed-history-section');
+        if (hist) {
+          hist.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          hist.classList.add('ring-2', 'ring-sky-500/60');
+          setTimeout(() => hist.classList.remove('ring-2', 'ring-sky-500/60'), 1400);
+        }
+      }
+    });
+    document.getElementById('todo-search').addEventListener('input', (e) => {
+      currentSearch = e.target.value.trim().toLowerCase();
+      renderTodos();
+    });
+    document.getElementById('todo-list').addEventListener('change', (e) => {
+      const tgl = e.target.closest('[data-toggle-id]'); if (!tgl) return;
+      const t = state.todos.find(x => x.id === tgl.dataset.toggleId);
+      if (t) {
+        t.completed = tgl.checked;
+        t.completedAt = t.completed ? new Date().toISOString() : '';
+        saveState(); renderTodos(); renderCalendar(); renderNotificationShade();
+        if (t.completed) showToast('Task moved to Completed Tasks History!', 'success');
+      }
+    });
+    document.getElementById('todo-list').addEventListener('click', async (e) => {
+      const ed = e.target.closest('[data-edit-id]');
+      const sh = e.target.closest('[data-share-id]');
+      const dl = e.target.closest('[data-delete-id]');
+      if (ed) {
+        const t = state.todos.find(x => x.id === ed.dataset.editId);
+        if (t) {
+          document.getElementById('edit-todo-id').value = t.id;
+          document.getElementById('edit-todo-title').value = t.title;
+          document.getElementById('edit-todo-due').value = t.dueDate || '';
+          document.getElementById('edit-todo-priority').value = t.priority;
+          document.getElementById('edit-todo-details').value = t.details || '';
+          document.getElementById('edit-todo-modal').classList.remove('hidden');
+        }
+      } else if (sh) {
+        const t = state.todos.find(x => x.id === sh.dataset.shareId);
+        if (t) openShareModal(t);
+      } else if (dl && await openConfirmModal('Delete Task', 'Delete this task permanently?', 'Delete')) {
+        state.todos = state.todos.filter(x => x.id !== dl.dataset.deleteId);
+        saveState(); renderTodos(); renderCalendar(); renderNotificationShade();
+        showToast('Task deleted.', 'info');
+      }
+    });
+    document.getElementById('completed-history-list').addEventListener('click', async (e) => {
+      const rs = e.target.closest('[data-restore-id]');
+      const sh = e.target.closest('[data-share-id]');
+      const dl = e.target.closest('[data-delete-id]');
+      if (rs) {
+        const t = state.todos.find(x => x.id === rs.dataset.restoreId);
+        if (t) {
+          t.completed = false;
+          t.completedAt = '';
+          saveState(); renderTodos(); renderCalendar(); renderNotificationShade();
+          showToast('Task restored to active list!', 'info');
+        }
+      } else if (sh) {
+        const t = state.todos.find(x => x.id === sh.dataset.shareId);
+        if (t) openShareModal(t);
+      } else if (dl && await openConfirmModal('Delete History Item', 'Permanently delete this completed task from history?', 'Delete')) {
+        state.todos = state.todos.filter(x => x.id !== dl.dataset.deleteId);
+        saveState(); renderTodos(); renderCalendar(); renderNotificationShade();
+        showToast('History item deleted.', 'info');
+      }
+    });
+    document.getElementById('clear-history-btn').addEventListener('click', async () => {
+      const count = state.todos.filter(t => t.completed).length;
+      if (!count) return;
+      if (await openConfirmModal('Clear Completed History', `Permanently remove all ${count} completed task(s) from history?`, 'Clear All')) {
+        state.todos = state.todos.filter(t => !t.completed);
+        saveState(); renderTodos(); renderCalendar(); renderNotificationShade();
+        showToast('Completed tasks history cleared.', 'info');
+      }
+    });
+    document.getElementById('close-edit-todo-x').addEventListener('click', () => document.getElementById('edit-todo-modal').classList.add('hidden'));
+    document.getElementById('cancel-edit-todo-btn').addEventListener('click', () => document.getElementById('edit-todo-modal').classList.add('hidden'));
+    document.getElementById('edit-todo-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const t = state.todos.find(x => x.id === document.getElementById('edit-todo-id').value);
+      if (t) {
+        t.title = document.getElementById('edit-todo-title').value.trim();
+        t.dueDate = document.getElementById('edit-todo-due').value;
+        t.priority = document.getElementById('edit-todo-priority').value;
+        t.details = document.getElementById('edit-todo-details').value.trim();
+        saveState(); renderTodos(); renderCalendar(); renderNotificationShade();
+        showToast('Task updated!', 'success');
+      }
+      document.getElementById('edit-todo-modal').classList.add('hidden');
+    });
+
+    // Calendar
+    function renderCalendar() {
+      const grid = document.getElementById('cal-days-grid');
+      const label = document.getElementById('cal-month-label');
+      if (!grid || !label) return;
+      const y = calendarViewDate.getFullYear(), m = calendarViewDate.getMonth();
+      label.textContent = calendarViewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const first = new Date(y, m, 1).getDay();
+      const days = new Date(y, m + 1, 0).getDate();
+      const byDate = {};
+      state.todos.forEach(t => { if (t.dueDate) { const k = t.dueDate.slice(0, 10); (byDate[k] = byDate[k] || []).push(t); } });
+      state.loans.filter(l => l.status !== 'closed').forEach(l => {
+        const k = `${y}-${String(m + 1).padStart(2, '0')}-${String(Math.min(Number(l.emiDay) || 1, days)).padStart(2, '0')}`;
+        (byDate[k] = byDate[k] || []).push({ priority: 'High', completed: false, isEmi: true });
+      });
+      let html = '';
+      for (let i = 0; i < first; i++) html += `<div class="h-12"></div>`;
+      for (let d = 1; d <= days; d++) {
+        const k = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const list = byDate[k] || [];
+        const highCnt = list.filter(t => !t.completed && t.priority === 'High').length;
+        const lowCnt = list.filter(t => !t.completed && t.priority === 'Low').length;
+        const doneCnt = list.filter(t => t.completed).length;
+        const cls = highCnt > 0 ? 'bg-rose-500 text-white border-rose-600'
+          : lowCnt > 0 ? 'bg-emerald-500 text-white border-emerald-600'
+          : doneCnt > 0 ? 'bg-slate-400 text-white border-slate-500'
+          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700';
+        const parts = [];
+        if (highCnt) parts.push(`${highCnt} High`);
+        if (lowCnt) parts.push(`${lowCnt} Low`);
+        if (doneCnt) parts.push(`${doneCnt} Done`);
+        const tooltip = parts.length ? `${d}: ${parts.join(', ')}` : `${d}: No tasks`;
+        const badge = list.length ? `<span class="px-1.5 py-0.5 rounded-full bg-black/25 text-[9px] font-black leading-none">${list.length}</span>` : '';
+        html += `<button type="button" data-cal-date="${k}" title="${escapeHtml(tooltip)}" class="h-12 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-0.5 ${cls} ${selectedCalendarDate === k ? 'ring-2 ring-amber-400' : ''}"><span>${d}</span>${badge}</button>`;
+      }
+      grid.innerHTML = html;
+    }
+    document.getElementById('toggle-calendar-btn').addEventListener('click', () => {
+      document.getElementById('reminder-calendar-panel').classList.toggle('hidden');
+      renderCalendar();
+    });
+    document.getElementById('cal-prev-btn').addEventListener('click', () => { calendarViewDate.setMonth(calendarViewDate.getMonth() - 1); renderCalendar(); });
+    document.getElementById('cal-next-btn').addEventListener('click', () => { calendarViewDate.setMonth(calendarViewDate.getMonth() + 1); renderCalendar(); });
+    document.getElementById('cal-days-grid').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cal-date]'); if (!b) return;
+      selectedCalendarDate = selectedCalendarDate === b.dataset.calDate ? '' : b.dataset.calDate;
+      document.getElementById('cal-clear-date-btn').classList.toggle('hidden', !selectedCalendarDate);
+      renderCalendar(); renderTodos();
+    });
+    document.getElementById('cal-clear-date-btn').addEventListener('click', () => {
+      selectedCalendarDate = '';
+      document.getElementById('cal-clear-date-btn').classList.add('hidden');
+      renderCalendar(); renderTodos();
+    });
+
+    // Share Card (HTML5 Canvas)
+    function buildTaskText(t) {
+      return `✅ *${t.title}*\n${t.priority === 'High' ? '🔴 High' : '🟢 Low'} Priority\n📅 Due: ${t.dueDate ? formatDateTime(t.dueDate) : 'No due date'}${t.details ? `\n📝 ${t.details}` : ''}\n\n— CHAPPY Tasks & Finance`;
+    }
+    function drawCard(t) {
+      const c = document.getElementById('share-card-canvas');
+      const ctx = c.getContext('2d'), w = c.width, h = c.height;
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#0f172a'); g.addColorStop(1, '#020617');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(51,65,85,0.9)'; ctx.lineWidth = 3; ctx.strokeRect(24, 24, w - 48, h - 48);
+      ctx.font = '900 40px Inter,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('CH', 60, 92);
+      const w1 = ctx.measureText('CH').width; ctx.fillStyle = '#10b981'; ctx.fillText('A', 60 + w1, 92);
+      const w2 = ctx.measureText('A').width; ctx.fillStyle = '#fff'; ctx.fillText('PPY', 60 + w1 + w2, 92);
+      ctx.fillStyle = t.priority === 'High' ? '#fb7185' : '#34d399';
+      ctx.font = '700 16px Inter,sans-serif';
+      ctx.fillText(t.priority === 'High' ? 'HIGH PRIORITY' : 'LOW PRIORITY', w - 210, 82);
+      ctx.fillStyle = '#fff'; ctx.font = '800 34px Inter,sans-serif'; ctx.fillText((t.title || 'Task').slice(0, 42), 60, 178);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '400 22px Inter,sans-serif'; ctx.fillText((t.details || 'Shared via CHAPPY').slice(0, 62), 60, 236);
+      ctx.fillStyle = 'rgba(245,158,11,0.14)'; ctx.fillRect(60, h - 140, w - 120, 52);
+      ctx.fillStyle = '#fbbf24'; ctx.font = '700 20px Inter,sans-serif';
+      ctx.fillText(t.dueDate ? `Due: ${formatDateTime(t.dueDate)}` : 'No due date', 82, h - 107);
+      ctx.fillStyle = '#64748b'; ctx.font = '600 16px Inter,sans-serif';
+      ctx.fillText(`CHAPPY • By ${state.profile.name} (#${state.profile.chappyNumber})`, 60, h - 50);
+    }
+    function openShareModal(t) {
+      activeShareTask = t;
+      document.getElementById('share-user-query').value = '';
+      drawCard(t);
+      document.getElementById('share-todo-modal').classList.remove('hidden');
+    }
+    document.getElementById('close-share-todo-x').addEventListener('click', () => document.getElementById('share-todo-modal').classList.add('hidden'));
+    document.getElementById('share-whatsapp-btn').addEventListener('click', () => activeShareTask && window.open(`https://wa.me/?text=${encodeURIComponent(buildTaskText(activeShareTask))}`, '_blank'));
+    document.getElementById('share-copy-btn').addEventListener('click', () => activeShareTask && copyText(buildTaskText(activeShareTask)));
+    document.getElementById('share-download-img-btn').addEventListener('click', () => {
+      if (!activeShareTask) return;
+      const a = document.createElement('a');
+      a.download = 'chappy-task.png';
+      a.href = document.getElementById('share-card-canvas').toDataURL('image/png');
+      a.click();
+      showToast('Branded PNG downloaded!', 'success');
+    });
+    document.getElementById('share-send-user-btn').addEventListener('click', () => {
+      const q = document.getElementById('share-user-query').value.trim();
+      if (!q) { showToast('Enter a Chappy ID or #code.', 'warning'); return; }
+      showToast(`Task shared with ${q}!`, 'success');
+      document.getElementById('share-todo-modal').classList.add('hidden');
+    });
+
+    // Milestones
+    function renderMilestones() {
+      const totalEl = document.getElementById('ms-stat-total');
+      const m6El = document.getElementById('ms-stat-6m');
+      const y1El = document.getElementById('ms-stat-1y');
+      if (totalEl) totalEl.textContent = state.milestones.length;
+      if (m6El) m6El.textContent = state.milestones.filter(m => m.horizon === '6m').length;
+      if (y1El) y1El.textContent = state.milestones.filter(m => m.horizon === '1y').length;
+
+      const el = document.getElementById('milestone-list');
+      const list = state.milestones.filter(m => currentMilestoneTab === 'all' || m.horizon === currentMilestoneTab);
+      if (!list.length) {
+        el.innerHTML = `<p class="text-center text-sm text-slate-400 py-8 col-span-full">No milestones saved yet.</p>`;
+        return;
+      }
+      el.innerHTML = list.map(m => `
+        <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 space-y-3" data-ms-card="${m.id}">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${m.horizon === '6m' ? 'bg-indigo-500/10 text-indigo-500' : 'bg-amber-500/10 text-amber-500'}">${m.horizon === '6m' ? '6-Month Goal' : '1-Year Goal'}</span>
+              <h4 class="text-sm font-bold mt-1">${escapeHtml(m.title)}</h4>
+              ${m.details ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(m.details)}</p>` : ''}
+            </div>
+            <div class="flex gap-1 shrink-0">
+              <button data-edit-ms="${m.id}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold">Edit</button>
+              <button data-share-ms="${m.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-500 text-xs font-bold">Share</button>
+              <button data-del-ms="${m.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">Del</button>
+            </div>
+          </div>
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-700/60 flex justify-end">
+            <button data-move-ms="${m.id}" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">➜ Move to Task</button>
+          </div>
+        </div>`).join('');
+    }
+    ['all', '6m', '1y'].forEach(k => {
+      document.getElementById(`ms-tab-${k}`).addEventListener('click', () => {
+        currentMilestoneTab = k;
+        ['all', '6m', '1y'].forEach(x => {
+          document.getElementById(`ms-tab-${x}`).className = `ms-tab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition ${x === k ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm' : 'text-slate-500 dark:text-slate-400'}`;
+        });
+        renderMilestones();
+      });
+    });
+    document.getElementById('add-milestone-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.milestones.unshift({
+        id: 'm_' + Date.now(),
+        title: document.getElementById('ms-title').value.trim(),
+        horizon: document.getElementById('ms-horizon').value,
+        details: document.getElementById('ms-details').value.trim()
+      });
+      saveState(); renderMilestones(); showToast('Milestone saved!', 'success'); e.target.reset();
+    });
+    document.getElementById('milestone-list').addEventListener('click', (e) => {
+      const ed = e.target.closest('[data-edit-ms]');
+      const sh = e.target.closest('[data-share-ms]');
+      const mv = e.target.closest('[data-move-ms]');
+      const dl = e.target.closest('[data-del-ms]');
+      if (ed) {
+        const m = state.milestones.find(x => x.id === ed.dataset.editMs);
+        if (!m) return;
+        document.getElementById('edit-ms-id').value = m.id;
+        document.getElementById('edit-ms-title').value = m.title;
+        document.getElementById('edit-ms-horizon').value = m.horizon;
+        document.getElementById('edit-ms-details').value = m.details || '';
+        document.getElementById('edit-milestone-modal').classList.remove('hidden');
+      } else if (sh) {
+        const m = state.milestones.find(x => x.id === sh.dataset.shareMs);
+        if (m) openShareModal({ title: m.title, details: m.details || '', priority: 'High' });
+      } else if (mv) {
+        const m = state.milestones.find(x => x.id === mv.dataset.moveMs);
+        if (!m) return;
+        document.getElementById('move-ms-id').value = m.id;
+        document.getElementById('move-ms-summary').textContent = m.title;
+        document.getElementById('move-ms-priority').value = 'High';
+        document.getElementById('move-ms-due').value = new Date(Date.now() + 86400000).toISOString().slice(0, 16);
+        document.getElementById('move-ms-remove').checked = false;
+        document.getElementById('move-milestone-modal').classList.remove('hidden');
+      } else if (dl) {
+        state.milestones = state.milestones.filter(x => x.id !== dl.dataset.delMs);
+        saveState(); renderMilestones(); showToast('Milestone deleted.', 'info');
+      }
+    });
+    document.getElementById('close-edit-ms-x').addEventListener('click', () => document.getElementById('edit-milestone-modal').classList.add('hidden'));
+    document.getElementById('cancel-edit-ms-btn').addEventListener('click', () => document.getElementById('edit-milestone-modal').classList.add('hidden'));
+    document.getElementById('edit-milestone-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const m = state.milestones.find(x => x.id === document.getElementById('edit-ms-id').value);
+      if (m) {
+        m.title = document.getElementById('edit-ms-title').value.trim();
+        m.horizon = document.getElementById('edit-ms-horizon').value;
+        m.details = document.getElementById('edit-ms-details').value.trim();
+        saveState(); renderMilestones(); showToast('Milestone updated!', 'success');
+      }
+      document.getElementById('edit-milestone-modal').classList.add('hidden');
+    });
+    document.getElementById('close-move-ms-x').addEventListener('click', () => document.getElementById('move-milestone-modal').classList.add('hidden'));
+    document.getElementById('cancel-move-ms-btn').addEventListener('click', () => document.getElementById('move-milestone-modal').classList.add('hidden'));
+    document.getElementById('move-milestone-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('move-ms-id').value;
+      const m = state.milestones.find(x => x.id === id);
+      if (!m) return;
+      state.todos.unshift({
+        id: 't_' + Date.now(),
+        title: m.title,
+        details: m.details || '',
+        dueDate: document.getElementById('move-ms-due').value || '',
+        priority: document.getElementById('move-ms-priority').value,
+        completed: false,
+        completedAt: '',
+        sharedFrom: ''
+      });
+      if (document.getElementById('move-ms-remove').checked) {
+        state.milestones = state.milestones.filter(x => x.id !== id);
+      }
+      saveState(); renderTodos(); renderMilestones(); renderCalendar(); renderNotificationShade();
+      document.getElementById('move-milestone-modal').classList.add('hidden');
+      showToast('Moved milestone to Tasks!', 'success');
+    });
+
+    // Private Finance
+    function applyFinanceBlur() {
+      document.querySelectorAll('.fin-amt').forEach(el => el.classList.toggle('finance-blur', financePrivacyBlur));
+      document.getElementById('finance-blur-icon').textContent = financePrivacyBlur ? '🙈' : '👁️';
+      document.getElementById('finance-blur-label').textContent = financePrivacyBlur ? 'Show ₹' : 'Hide ₹';
+    }
+    document.getElementById('finance-blur-toggle').addEventListener('click', () => { financePrivacyBlur = !financePrivacyBlur; applyFinanceBlur(); });
+    document.getElementById('fin-tab-loans').addEventListener('click', () => {
+      document.getElementById('fin-panel-loans').classList.remove('hidden');
+      document.getElementById('fin-panel-savings').classList.add('hidden');
+      document.getElementById('fin-tab-loans').className = 'fin-tab-btn min-h-[32px] px-3.5 rounded-lg text-xs font-bold transition bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm';
+      document.getElementById('fin-tab-savings').className = 'fin-tab-btn min-h-[32px] px-3.5 rounded-lg text-xs font-bold transition text-slate-500';
+    });
+    document.getElementById('fin-tab-savings').addEventListener('click', () => {
+      document.getElementById('fin-panel-savings').classList.remove('hidden');
+      document.getElementById('fin-panel-loans').classList.add('hidden');
+      document.getElementById('fin-tab-savings').className = 'fin-tab-btn min-h-[32px] px-3.5 rounded-lg text-xs font-bold transition bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm';
+      document.getElementById('fin-tab-loans').className = 'fin-tab-btn min-h-[32px] px-3.5 rounded-lg text-xs font-bold transition text-slate-500';
+    });
+    document.getElementById('loan-subtab-active').addEventListener('click', () => {
+      document.getElementById('active-loans-list').classList.remove('hidden');
+      document.getElementById('loan-transactions-section').classList.remove('hidden');
+      document.getElementById('closed-loans-list').classList.add('hidden');
+      document.getElementById('closed-loans-summary-section').classList.add('hidden');
+      document.getElementById('loan-subtab-active').className = 'loan-subtab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm';
+      document.getElementById('loan-subtab-closed').className = 'loan-subtab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition text-slate-500 dark:text-slate-400';
+    });
+    document.getElementById('loan-subtab-closed').addEventListener('click', () => {
+      document.getElementById('closed-loans-list').classList.remove('hidden');
+      document.getElementById('closed-loans-summary-section').classList.remove('hidden');
+      document.getElementById('active-loans-list').classList.add('hidden');
+      document.getElementById('loan-transactions-section').classList.add('hidden');
+      document.getElementById('loan-subtab-closed').className = 'loan-subtab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm';
+      document.getElementById('loan-subtab-active').className = 'loan-subtab-btn min-h-[32px] px-3 rounded-lg text-xs font-bold transition text-slate-500 dark:text-slate-400';
+    });
+    function updateSavingFields() {
+      const isBank = document.getElementById('sav-type').value === 'Bank';
+      const isScheme = document.getElementById('sav-category').value === 'Schemes';
+      document.getElementById('sav-bank-name-wrap').classList.toggle('hidden', !isBank);
+      document.getElementById('sav-category-wrap').classList.toggle('hidden', !isBank);
+      document.getElementById('sav-scheme-wrap').classList.toggle('hidden', !(isBank && isScheme));
+      document.getElementById('sav-cash-label-wrap').classList.toggle('hidden', isBank);
+    }
+    document.getElementById('sav-type').addEventListener('change', updateSavingFields);
+    document.getElementById('sav-category').addEventListener('change', updateSavingFields);
+
+    function renderFinance() {
+      const act = state.loans.filter(l => l.status !== 'closed');
+      const cl = state.loans.filter(l => l.status === 'closed');
+      const bank = state.savings.filter(x => x.type === 'Bank').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      const cash = state.savings.filter(x => x.type === 'Cash').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      document.getElementById('fin-kpi-monthly').textContent = formatINR(act.reduce((s, l) => s + (Number(l.emiAmount) || 0), 0));
+      document.getElementById('fin-kpi-debt').textContent = formatINR(act.reduce((s, l) => s + Math.max(0, (Number(l.totalMonths) || 0) - (Number(l.paidMonths) || 0)) * (Number(l.emiAmount) || 0), 0));
+      document.getElementById('fin-kpi-savings').textContent = formatINR(bank + cash);
+      document.getElementById('fin-kpi-counts').textContent = `${act.length} / ${cl.length}`;
+      document.getElementById('loan-active-count').textContent = act.length;
+      document.getElementById('loan-closed-count').textContent = cl.length;
+      document.getElementById('sav-kpi-total').textContent = formatINR(bank + cash);
+      document.getElementById('sav-kpi-bank').textContent = formatINR(bank);
+      document.getElementById('sav-kpi-cash').textContent = formatINR(cash);
+
+      document.getElementById('active-loans-list').innerHTML = act.length ? act.map(l => {
+        const pct = Math.min(100, Math.round(((Number(l.paidMonths) || 0) / (Number(l.totalMonths) || 1)) * 100));
+        return `<div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 space-y-3">
+          <div class="flex justify-between gap-2"><div><h4 class="text-sm font-extrabold">${escapeHtml(l.name)}</h4><p class="text-xs text-slate-500">${escapeHtml(l.lender)} • Day ${escapeHtml(l.emiDay)}</p></div><p class="fin-amt text-base font-black text-rose-500">${formatINR(l.emiAmount)}/mo</p></div>
+          <div><div class="flex justify-between text-[11px] font-bold mb-1"><span>Paid: ${l.paidMonths}/${l.totalMonths}</span><span class="text-emerald-500">${pct}%</span></div><div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${pct}%"></div></div></div>
+          <div class="flex justify-end gap-1.5"><button data-edit-loan="${l.id}" class="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold">Edit</button><button data-close-loan="${l.id}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Close</button><button data-del-loan="${l.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">Del</button></div>
+        </div>`;
+      }).join('') : `<p class="text-center text-sm text-slate-400 py-8 col-span-full">No active loans yet.</p>`;
+
+      document.getElementById('closed-loans-list').innerHTML = cl.length ? cl.map(l => `
+        <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 space-y-2">
+          <h4 class="text-sm font-extrabold">${escapeHtml(l.name)} (${escapeHtml(l.lender)})</h4>
+          <p class="text-xs text-slate-500">Closed: ${escapeHtml(l.closedDate || '—')} • ${escapeHtml(l.closingNote || '—')}</p>
+          <div class="flex justify-end gap-1.5"><button data-reopen-loan="${l.id}" class="px-3 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 text-xs font-bold">Reopen</button><button data-del-loan="${l.id}" class="px-3 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">Delete</button></div>
+        </div>`).join('') : `<p class="text-center text-sm text-slate-400 py-8 col-span-full">No closed loans yet.</p>`;
+
+      const closedTable = document.getElementById('closed-loans-table-list');
+      if (closedTable) {
+        closedTable.innerHTML = cl.length
+          ? `<table class="w-full min-w-[640px] text-left text-xs sm:text-sm"><thead class="bg-slate-50 dark:bg-slate-800/80 text-[11px] uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700"><tr><th class="px-4 py-3">Loan Name</th><th class="px-4 py-3">Lender</th><th class="px-4 py-3">Monthly EMI</th><th class="px-4 py-3">Total Months</th><th class="px-4 py-3">Closed Date</th><th class="px-4 py-3">Closing Note</th></tr></thead><tbody class="divide-y divide-slate-200/70 dark:divide-slate-700/70">${cl.map(l => `<tr><td class="px-4 py-3 font-bold">${escapeHtml(l.name)}</td><td class="px-4 py-3 text-slate-500">${escapeHtml(l.lender)}</td><td class="px-4 py-3 fin-amt font-bold">${formatINR(l.emiAmount)}</td><td class="px-4 py-3">${escapeHtml(l.totalMonths)}</td><td class="px-4 py-3">${escapeHtml(l.closedDate || '—')}</td><td class="px-4 py-3 text-slate-500">${escapeHtml(l.closingNote || '—')}</td></tr>`).join('')}</tbody></table>`
+          : `<p class="text-center text-sm text-slate-400 py-8">No closed loans yet.</p>`;
+      }
+
+      document.getElementById('loan-transactions-list').innerHTML = state.loanTransactions.length
+        ? `<table class="w-full min-w-[580px] text-left text-xs sm:text-sm"><thead class="bg-slate-50 dark:bg-slate-800/80 text-[11px] uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700"><tr><th class="px-4 py-3">Date</th><th class="px-4 py-3">Loan</th><th class="px-4 py-3">Lender</th><th class="px-4 py-3">Month</th><th class="px-4 py-3">EMI #</th><th class="px-4 py-3 text-right">Amount</th></tr></thead><tbody class="divide-y divide-slate-200/70 dark:divide-slate-700/70">${state.loanTransactions.map(tx => `<tr><td class="px-4 py-3">${tx.deductedAt ? new Date(tx.deductedAt).toLocaleDateString('en-IN') : '—'}</td><td class="px-4 py-3 font-bold">${escapeHtml(tx.loanName)}</td><td class="px-4 py-3 text-slate-500">${escapeHtml(tx.lender)}</td><td class="px-4 py-3">${escapeHtml(tx.monthKey || '—')}</td><td class="px-4 py-3">${escapeHtml(tx.installment || '—')}</td><td class="px-4 py-3 text-right fin-amt font-black text-rose-500">-${formatINR(tx.amount)}</td></tr>`).join('')}</tbody></table>`
+        : `<p class="text-center text-sm text-slate-400 py-8">No auto-debit transactions yet.</p>`;
+
+      document.getElementById('savings-list').innerHTML = state.savings.length ? state.savings.map(s => `
+        <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 space-y-2">
+          <div class="flex justify-between gap-2"><div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${s.type === 'Bank' ? 'bg-sky-500/10 text-sky-500' : 'bg-amber-500/10 text-amber-500'}">${s.type === 'Bank' ? '🏦 Bank' : '💵 Cash'}</span><h4 class="text-sm font-extrabold mt-1">${escapeHtml(s.bankName || s.cashLabel || 'Savings')}</h4>${s.notes ? `<p class="text-xs text-slate-500">${escapeHtml(s.notes)}</p>` : ''}</div><p class="fin-amt text-base font-black text-emerald-500">${formatINR(s.amount)}</p></div>
+          <div class="flex justify-end gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-700/60"><button data-del-sav="${s.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">Delete</button></div>
+        </div>`).join('') : `<p class="text-center text-sm text-slate-400 py-8 col-span-full">No savings entries yet.</p>`;
+      applyFinanceBlur();
+    }
+
+    document.getElementById('add-loan-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.loans.unshift({
+        id: 'l_' + Date.now(),
+        name: document.getElementById('loan-name').value.trim(),
+        lender: document.getElementById('loan-lender').value.trim(),
+        emiAmount: parseFloat(document.getElementById('loan-emi-amount').value),
+        emiDay: parseInt(document.getElementById('loan-emi-day').value, 10),
+        totalMonths: parseInt(document.getElementById('loan-total-months').value, 10),
+        paidMonths: parseInt(document.getElementById('loan-paid-months').value || '0', 10),
+        status: 'active',
+        lastDeductedMonth: ''
+      });
+      saveState(); renderFinance(); renderCalendar(); showToast('Loan / EMI saved!', 'success'); e.target.reset();
+    });
+    document.getElementById('fin-panel-loans').addEventListener('click', async (e) => {
+      const ed = e.target.closest('[data-edit-loan]');
+      const cl = e.target.closest('[data-close-loan]');
+      const ro = e.target.closest('[data-reopen-loan]');
+      const dl = e.target.closest('[data-del-loan]');
+      if (ed) {
+        const l = state.loans.find(x => x.id === ed.dataset.editLoan);
+        if (l) {
+          document.getElementById('edit-loan-id').value = l.id;
+          document.getElementById('edit-loan-name').value = l.name;
+          document.getElementById('edit-loan-lender').value = l.lender;
+          document.getElementById('edit-loan-emi-amount').value = l.emiAmount;
+          document.getElementById('edit-loan-emi-day').value = l.emiDay;
+          document.getElementById('edit-loan-total-months').value = l.totalMonths;
+          document.getElementById('edit-loan-paid-months').value = l.paidMonths;
+          document.getElementById('edit-loan-modal').classList.remove('hidden');
+        }
+      } else if (cl) {
+        const l = state.loans.find(x => x.id === cl.dataset.closeLoan);
+        if (l) {
+          document.getElementById('close-loan-id').value = l.id;
+          document.getElementById('close-loan-summary').textContent = `${l.name} (${l.lender})`;
+          document.getElementById('close-loan-note').value = '';
+          document.getElementById('close-loan-modal').classList.remove('hidden');
+        }
+      } else if (ro) {
+        const l = state.loans.find(x => x.id === ro.dataset.reopenLoan);
+        if (l) { l.status = 'active'; saveState(); renderFinance(); renderCalendar(); showToast('Loan reopened!', 'info'); }
+      } else if (dl && await openConfirmModal('Delete Loan', 'Delete this loan record?', 'Delete')) {
+        state.loans = state.loans.filter(x => x.id !== dl.dataset.delLoan);
+        saveState(); renderFinance(); renderCalendar(); showToast('Loan deleted.', 'info');
+      }
+    });
+    document.getElementById('close-edit-loan-x').addEventListener('click', () => document.getElementById('edit-loan-modal').classList.add('hidden'));
+    document.getElementById('cancel-edit-loan-btn').addEventListener('click', () => document.getElementById('edit-loan-modal').classList.add('hidden'));
+    document.getElementById('edit-loan-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const l = state.loans.find(x => x.id === document.getElementById('edit-loan-id').value);
+      if (l) {
+        l.name = document.getElementById('edit-loan-name').value.trim();
+        l.lender = document.getElementById('edit-loan-lender').value.trim();
+        l.emiAmount = parseFloat(document.getElementById('edit-loan-emi-amount').value);
+        l.emiDay = parseInt(document.getElementById('edit-loan-emi-day').value, 10);
+        l.totalMonths = parseInt(document.getElementById('edit-loan-total-months').value, 10);
+        l.paidMonths = parseInt(document.getElementById('edit-loan-paid-months').value || '0', 10);
+        saveState(); renderFinance(); renderCalendar(); showToast('Loan updated!', 'success');
+      }
+      document.getElementById('edit-loan-modal').classList.add('hidden');
+    });
+    document.getElementById('close-loan-x').addEventListener('click', () => document.getElementById('close-loan-modal').classList.add('hidden'));
+    document.getElementById('cancel-close-loan-btn').addEventListener('click', () => document.getElementById('close-loan-modal').classList.add('hidden'));
+    document.getElementById('close-loan-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const l = state.loans.find(x => x.id === document.getElementById('close-loan-id').value);
+      if (l) {
+        l.status = 'closed';
+        l.closingNote = document.getElementById('close-loan-note').value.trim();
+        l.closedDate = new Date().toLocaleDateString('en-IN');
+        saveState(); renderFinance(); renderCalendar(); showToast('Loan closed!', 'success');
+      }
+      document.getElementById('close-loan-modal').classList.add('hidden');
+    });
+
+    document.getElementById('add-saving-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const type = document.getElementById('sav-type').value;
+      state.savings.unshift({
+        id: 's_' + Date.now(),
+        type,
+        bankName: type === 'Bank' ? document.getElementById('sav-bank-name').value.trim() : '',
+        category: type === 'Bank' ? document.getElementById('sav-category').value : '',
+        cashLabel: type === 'Cash' ? (document.getElementById('sav-cash-label').value.trim() || 'Cash Savings') : '',
+        amount: parseFloat(document.getElementById('sav-amount').value) || 0,
+        notes: document.getElementById('sav-notes').value.trim()
+      });
+      saveState(); renderFinance(); showToast('Savings entry saved!', 'success'); e.target.reset(); updateSavingFields();
+    });
+    document.getElementById('savings-list').addEventListener('click', async (e) => {
+      const dl = e.target.closest('[data-del-sav]');
+      if (dl && await openConfirmModal('Delete Saving', 'Delete this savings record?', 'Delete')) {
+        state.savings = state.savings.filter(x => x.id !== dl.dataset.delSav);
+        saveState(); renderFinance(); showToast('Deleted.', 'info');
+      }
+    });
+
+    // PDF Exports & WhatsApp
+    document.getElementById('export-loans-pdf-btn').addEventListener('click', () => {
+      const { jsPDF } = window.jspdf; const pdf = new jsPDF();
+      pdf.text('CHAPPY — Loans & EMIs Report', 14, 18);
+      pdf.autoTable({ startY: 26, head: [['Loan', 'Lender', 'EMI', 'Day', 'Paid/Total', 'Status']], body: state.loans.map(l => [l.name, l.lender, `Rs. ${l.emiAmount}`, `Day ${l.emiDay}`, `${l.paidMonths}/${l.totalMonths}`, l.status || 'active']) });
+      pdf.save('chappy-loans-report.pdf');
+    });
+    document.getElementById('export-closed-loans-pdf-btn').addEventListener('click', () => {
+      const cl = state.loans.filter(l => l.status === 'closed');
+      const { jsPDF } = window.jspdf; const pdf = new jsPDF();
+      pdf.text('CHAPPY — Closed Loans Report', 14, 18);
+      pdf.autoTable({ startY: 26, head: [['Loan', 'Lender', 'Monthly EMI', 'Total Months', 'Closed Date', 'Closing Note']], body: cl.map(l => [l.name, l.lender, `Rs. ${l.emiAmount}`, `${l.totalMonths}`, l.closedDate || '-', l.closingNote || '-']) });
+      pdf.save('chappy-closed-loans-report.pdf');
+    });
+    document.getElementById('export-transactions-pdf-btn').addEventListener('click', () => {
+      const { jsPDF } = window.jspdf; const pdf = new jsPDF();
+      pdf.text('CHAPPY — Auto-Debit Transactions Report', 14, 18);
+      pdf.autoTable({ startY: 26, head: [['Date', 'Loan', 'Lender', 'Month', 'Installment', 'Amount']], body: state.loanTransactions.map(tx => [tx.deductedAt ? new Date(tx.deductedAt).toLocaleDateString('en-IN') : '-', tx.loanName, tx.lender, tx.monthKey || '-', tx.installment || '-', `Rs. ${tx.amount}`]) });
+      pdf.save('chappy-transactions-report.pdf');
+      showToast('Transactions PDF exported!', 'success');
+    });
+    document.getElementById('share-loans-wa-btn').addEventListener('click', () => {
+      const act = state.loans.filter(l => l.status !== 'closed');
+      const totalEmi = act.reduce((s, l) => s + (Number(l.emiAmount) || 0), 0);
+      const lines = act.map(l => `• ${l.name} (${l.lender}): ${formatINR(l.emiAmount)}/mo — Day ${l.emiDay} (${l.paidMonths}/${l.totalMonths} paid)`);
+      const text = `💳 *CHAPPY Loans & EMIs Summary*\nActive Loans: ${act.length}\nMonthly Deduction: ${formatINR(totalEmi)}\n\n${lines.join('\n') || 'No active loans.'}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    });
+    document.getElementById('export-savings-pdf-btn').addEventListener('click', () => {
+      const { jsPDF } = window.jspdf; const pdf = new jsPDF();
+      pdf.text('CHAPPY — Savings & Investments Report', 14, 18);
+      pdf.autoTable({ startY: 26, head: [['Type', 'Bank / Label', 'Category', 'Amount', 'Notes']], body: state.savings.map(s => [s.type, s.bankName || s.cashLabel || 'Savings', s.category || '-', `Rs. ${s.amount}`, s.notes || '-']) });
+      pdf.save('chappy-savings-report.pdf');
+      showToast('Savings PDF exported!', 'success');
+    });
+    document.getElementById('share-savings-wa-btn').addEventListener('click', () => {
+      const total = state.savings.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      const lines = state.savings.map(s => `• ${s.type === 'Bank' ? '🏦' : '💵'} ${s.bankName || s.cashLabel || 'Savings'}${s.category ? ` (${s.category})` : ''}: ${formatINR(s.amount)}`);
+      const text = `💰 *CHAPPY Savings Summary*\nTotal Savings: ${formatINR(total)}\n\n${lines.join('\n') || 'No savings entries.'}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    });
+    // Pivot Chart (Full Account Summary)
+    function renderPivotChart() {
+      const p = state.profile;
+      const total = state.todos.length, done = state.todos.filter(t => t.completed).length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      const hp = state.todos.filter(t => t.priority === 'High' && !t.completed).length;
+      const hd = state.todos.filter(t => t.priority === 'High' && t.completed).length;
+      const lp = state.todos.filter(t => t.priority === 'Low' && !t.completed).length;
+      const ld = state.todos.filter(t => t.priority === 'Low' && t.completed).length;
+      const hTotal = hp + hd, lTotal = lp + ld;
+      const hPct = hTotal ? Math.round((hd / hTotal) * 100) : 0;
+      const lPct = lTotal ? Math.round((ld / lTotal) * 100) : 0;
+
+      const m6 = state.milestones.filter(m => m.horizon === '6m').length;
+      const m1 = state.milestones.filter(m => m.horizon === '1y').length;
+
+      const actLoans = state.loans.filter(l => l.status !== 'closed');
+      const closedLoans = state.loans.filter(l => l.status === 'closed');
+      const monthlyEmi = actLoans.reduce((s, l) => s + (Number(l.emiAmount) || 0), 0);
+      const remDebt = actLoans.reduce((s, l) => s + Math.max(0, (Number(l.totalMonths) || 0) - (Number(l.paidMonths) || 0)) * (Number(l.emiAmount) || 0), 0);
+      const bankSav = state.savings.filter(x => x.type === 'Bank').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      const cashSav = state.savings.filter(x => x.type === 'Cash').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      const totSav = bankSav + cashSav;
+      const netPos = totSav - remDebt;
+
+      document.getElementById('pivot-modal-body').innerHTML = `
+        <div class="p-4 rounded-2xl bg-slate-900 text-white border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Account Profile</p>
+            <h4 class="text-base font-black">${escapeHtml(p.name)} <span class="text-emerald-400">#${escapeHtml(p.chappyNumber)}</span></h4>
+            <p class="text-xs text-slate-300">@${escapeHtml(p.chappyId)} • ${escapeHtml(p.email)}</p>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-bold">Verified Account</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"><p class="text-[10px] font-bold uppercase text-slate-500">Total Tasks</p><p class="text-2xl font-black">${total}</p></div>
+          <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20"><p class="text-[10px] font-bold uppercase text-emerald-500">Completed (%)</p><p class="text-2xl font-black text-emerald-500">${pct}%</p></div>
+          <div class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20"><p class="text-[10px] font-bold uppercase text-indigo-500">Milestones (6M / 1Y)</p><p class="text-2xl font-black text-indigo-500">${m6} / ${m1}</p></div>
+          <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20"><p class="text-[10px] font-bold uppercase text-amber-500">Active Loans</p><p class="text-2xl font-black text-amber-500">${actLoans.length}</p></div>
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"><p class="text-[10px] font-bold uppercase text-slate-500">Closed Loans</p><p class="text-2xl font-black">${closedLoans.length}</p></div>
+          <div class="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/20"><p class="text-[10px] font-bold uppercase text-sky-500">Total Savings</p><p class="fin-amt text-xl font-black text-sky-500">${formatINR(totSav)}</p></div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto">
+          <table class="w-full text-sm text-left"><thead class="bg-slate-100 dark:bg-slate-800 text-[11px] uppercase font-bold text-slate-500"><tr><th class="px-4 py-2.5">Priority</th><th class="px-3 py-2.5 text-center">Pending</th><th class="px-3 py-2.5 text-center">Completed</th><th class="px-3 py-2.5 text-center">Total</th><th class="px-4 py-2.5 text-right">Progress</th></tr></thead>
+          <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+            <tr><td class="px-4 py-2.5 font-bold text-rose-500">🔴 High</td><td class="px-3 py-2.5 text-center">${hp}</td><td class="px-3 py-2.5 text-center">${hd}</td><td class="px-3 py-2.5 text-center font-bold">${hTotal}</td><td class="px-4 py-2.5"><div class="w-24 ml-auto h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full bg-rose-500" style="width:${hPct}%"></div></div></td></tr>
+            <tr><td class="px-4 py-2.5 font-bold text-emerald-500">🟢 Low</td><td class="px-3 py-2.5 text-center">${lp}</td><td class="px-3 py-2.5 text-center">${ld}</td><td class="px-3 py-2.5 text-center font-bold">${lTotal}</td><td class="px-4 py-2.5"><div class="w-24 ml-auto h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${lPct}%"></div></div></td></tr>
+          </tbody></table>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+          <h4 class="font-extrabold text-sm">💰 Private Finance Summary</h4>
+          <div class="flex justify-between"><span class="text-slate-500">Monthly EMI Deduction</span><span class="fin-amt font-bold text-rose-500">${formatINR(monthlyEmi)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Remaining Debt</span><span class="fin-amt font-bold text-amber-500">${formatINR(remDebt)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Auto-Debit Transactions Logged</span><span class="font-bold">${state.loanTransactions.length}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Bank Savings</span><span class="fin-amt font-bold text-sky-500">${formatINR(bankSav)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Cash Savings</span><span class="fin-amt font-bold text-amber-500">${formatINR(cashSav)}</span></div>
+          <div class="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-700 text-sm font-black"><span>Net Position (Savings − Debt)</span><span class="fin-amt ${netPos >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${formatINR(netPos)}</span></div>
+        </div>`;
+      applyFinanceBlur();
+    }
+    document.getElementById('close-pivot-x').addEventListener('click', () => document.getElementById('pivot-modal').classList.add('hidden'));
+    document.getElementById('close-pivot-btn').addEventListener('click', () => document.getElementById('pivot-modal').classList.add('hidden'));
+
+    // Settings
+    document.querySelectorAll('[data-open-settings]').forEach(b => b.addEventListener('click', () => document.getElementById('settings-modal').classList.remove('hidden')));
+    document.getElementById('close-settings-x').addEventListener('click', () => document.getElementById('settings-modal').classList.add('hidden'));
+    document.getElementById('edit-profile-btn').addEventListener('click', () => {
+      document.getElementById('profile-view-mode').classList.add('hidden');
+      document.getElementById('profile-edit-form').classList.remove('hidden');
+      document.getElementById('edit-profile-name').value = state.profile.name;
+      document.getElementById('edit-profile-chappy-id').value = state.profile.chappyId;
+    });
+    document.getElementById('cancel-profile-edit-btn').addEventListener('click', () => {
+      document.getElementById('profile-view-mode').classList.remove('hidden');
+      document.getElementById('profile-edit-form').classList.add('hidden');
+    });
+    document.getElementById('profile-edit-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.profile.name = document.getElementById('edit-profile-name').value.trim();
+      state.profile.chappyId = document.getElementById('edit-profile-chappy-id').value.trim().replace(/^@/, '').toLowerCase();
+      saveState(); syncProfileUI();
+      document.getElementById('profile-view-mode').classList.remove('hidden');
+      document.getElementById('profile-edit-form').classList.add('hidden');
+      showToast('Profile updated!', 'success');
+    });
+    document.getElementById('delete-account-btn').addEventListener('click', async () => {
+      if (!await openConfirmModal('Delete Account', 'Reset all local CHAPPY data and return to login?', 'Delete')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state = structuredClone(DEFAULT_STATE);
+      document.getElementById('settings-modal').classList.add('hidden');
+      showScreen('auth');
+      showToast('Account data cleared.', 'info');
+    });
+
+    // Terms & Escape
+    const termsModal = document.getElementById('terms-modal');
+    document.querySelectorAll('[data-open-terms]').forEach(b => b.addEventListener('click', () => termsModal.classList.remove('hidden')));
+    document.getElementById('close-terms-x').addEventListener('click', () => termsModal.classList.add('hidden'));
+    document.getElementById('close-terms-btn').addEventListener('click', () => termsModal.classList.add('hidden'));
+    const aboutModal = document.getElementById('about-modal');
+    document.querySelectorAll('[data-open-about]').forEach(b => b.addEventListener('click', () => aboutModal.classList.remove('hidden')));
+    document.getElementById('close-about-x').addEventListener('click', () => aboutModal.classList.add('hidden'));
+    document.getElementById('close-about-btn').addEventListener('click', () => aboutModal.classList.add('hidden'));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeShade();
+        ['edit-todo-modal', 'share-todo-modal', 'settings-modal', 'pivot-modal', 'confirm-modal', 'close-loan-modal', 'edit-milestone-modal', 'move-milestone-modal', 'edit-loan-modal', 'terms-modal', 'about-modal']
+          .forEach(id => document.getElementById(id)?.classList.add('hidden'));
+      }
+    });
+
+    // Boot
+    if (state.loggedIn) {
+      showScreen('dashboard');
+      renderAll();
+    } else {
+      showScreen('auth');
+    }
+  </script>
+</body>
+</html>
